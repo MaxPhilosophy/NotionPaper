@@ -141,12 +141,12 @@ MCP 只在**桌面端 + 完整工具范围（full）**可用；隔离范围（is
 
 ### 3.3 本仓库自己的配置代码
 
-| 代码 | 说明 |
-|---|---|
-| `src/agent/connectors.ts`（完整副本 `project-code/01`） | 纯函数。`CONNECTOR_NAME = /^[A-Za-z0-9_-]+$/`（`pi-mcp` 的规则：名称是工具名字的基础）；`splitCommand()` 把命令行拆成程序 + 参数（空格分隔、引号保留、反斜杠转义）；`joinCommand()` 用于显示，带空格/引号的参数加引号 |
-| `src/agent/desktop/connectors.ts`（`project-code/02`） | `DesktopConnectors` 实现 `BackendConnectors` 接口：`list()` 调 `pi.loadMcpConfig({ agentDir, cwd: agentDir, projectTrusted: false })` 只读全局文件；`add()` 校验名称（正则）、重名、URL 需 `http(s)://`、命令不能空；`setEnabled()` 写 `{ enabled }`；`remove()`；`reveal()` |
-| `src/agent/desktop/pi-sdk-entry.ts`（`project-code/03`） | 插件用的 Pi SDK 入口：第 14 行导出 `createMcpExtension`，第 34 行导出 `addMcpServerConfig, loadMcpConfig, removeMcpServerConfig, updateMcpServerConfig`（来自 fork 的 `extensions/mcp/config.ts`） |
-| `src/agent/backend.ts`（摘录 `project-code/04`） | 平台无关类型：`Connector { name, kind: "stdio"\|"http", target, enabled }`、`ConnectorSpec`、`BackendConnectors`；`AgentBackend.connectors?` 让设置界面与具体后端解耦 |
+| 代码                                                     | 说明                                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/agent/connectors.ts`（完整副本 `project-code/01`）      | 纯函数。`CONNECTOR_NAME = /^[A-Za-z0-9_-]+$/`（`pi-mcp` 的规则：名称是工具名字的基础）；`splitCommand()` 把命令行拆成程序 + 参数（空格分隔、引号保留、反斜杠转义）；`joinCommand()` 用于显示，带空格/引号的参数加引号                                                                                     |
+| `src/agent/desktop/connectors.ts`（`project-code/02`）   | `DesktopConnectors` 实现 `BackendConnectors` 接口：`list()` 调 `pi.loadMcpConfig({ agentDir, cwd: agentDir, projectTrusted: false })` 只读全局文件；`add()` 校验名称（正则）、重名、URL 需 `http(s)://`、命令不能空；`setEnabled()` 写 `{ enabled }`；`remove()`；`reveal()` |
+| `src/agent/desktop/pi-sdk-entry.ts`（`project-code/03`） | 插件用的 Pi SDK 入口：第 14 行导出 `createMcpExtension`，第 34 行导出 `addMcpServerConfig, loadMcpConfig, removeMcpServerConfig, updateMcpServerConfig`（来自 fork 的 `extensions/mcp/config.ts`）                                                            |
+| `src/agent/backend.ts`（摘录 `project-code/04`）           | 平台无关类型：`Connector { name, kind: "stdio"\|"http", target, enabled }`、`ConnectorSpec`、`BackendConnectors`；`AgentBackend.connectors?` 让设置界面与具体后端解耦                                                                                          |
 
 写回 `mcp.json` 时用的是 fork 的 `add/update/removeMcpServerConfig`：**保留文件里其它内容与原有缩进**
 （测试 `10-connectors.spec.test.ts` 特意验证了 `autoEnableCodemode: false` 和 4 空格缩进不被破坏）。
