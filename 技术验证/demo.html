@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attention Is All You Need — Page 2 · 段落聚焦与空间锚定 Demo</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Academic Serif & Chinese Serif Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =========================================================
+       1. Theme Design Tokens (Dark PDF Default / Light Paper)
+       ========================================================= */
+    :root {
+      --workspace-bg: #1c1c1c;
+      --sheet-bg: #2e2e2e;
+      --sheet-shadow: 0 10px 36px rgba(0, 0, 0, 0.45);
+      --sheet-border: rgba(255, 255, 255, 0.04);
+
+      --text-primary: #e4e4e4;
+      --text-heading: #ececec;
+      --text-muted: #9ca3af;
+      --text-zh: #dcdcdc;
+
+      --topbar-bg: rgba(28, 28, 28, 0.84);
+      --topbar-border: rgba(255, 255, 255, 0.08);
+      --topbar-hover: rgba(255, 255, 255, 0.08);
+
+      --para-hover-bg: rgba(255, 255, 255, 0.055);
+      --para-hover-border: rgba(96, 165, 250, 0.65);
+
+      --zh-card-bg: rgba(255, 255, 255, 0.032);
+      --zh-card-border: #60a5fa;
+      --zh-divider: rgba(255, 255, 255, 0.08);
+
+      --guide-line: rgba(96, 165, 250, 0.35);
+      --guide-badge-bg: rgba(37, 99, 235, 0.22);
+      --guide-badge-text: #93c5fd;
+
+      --cite-green: #22c55e;
+      --ref-red: #ef4444;
+    }
+
+    html[data-theme="light"] {
+      --workspace-bg: #e5e7eb;
+      --sheet-bg: #ffffff;
+      --sheet-shadow: 0 10px 36px rgba(0, 0, 0, 0.10);
+      --sheet-border: rgba(0, 0, 0, 0.06);
+
+      --text-primary: #141414;
+      --text-heading: #0a0a0a;
+      --text-muted: #6b7280;
+      --text-zh: #1f2937;
+
+      --topbar-bg: rgba(243, 244, 246, 0.86);
+      --topbar-border: rgba(0, 0, 0, 0.08);
+      --topbar-hover: rgba(0, 0, 0, 0.06);
+
+      --para-hover-bg: rgba(0, 0, 0, 0.038);
+      --para-hover-border: rgba(37, 99, 235, 0.65);
+
+      --zh-card-bg: rgba(37, 99, 235, 0.035);
+      --zh-card-border: #3b82f6;
+      --zh-divider: rgba(0, 0, 0, 0.08);
+
+      --guide-line: rgba(37, 99, 235, 0.35);
+      --guide-badge-bg: rgba(37, 99, 235, 0.10);
+      --guide-badge-text: #1d4ed8;
+    }
+
+    /* =========================================================
+       2. Base Layout & Workspace
+       ========================================================= */
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--workspace-bg);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: hidden;
+    }
+
+    /* Sticky Notion-style Topbar */
+    .notion-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      height: 44px;
+      background-color: var(--topbar-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--topbar-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .topbar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      color: var(--text-primary);
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-size: 12.5px;
+      line-height: 1.2;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .topbar-btn:hover:not(:disabled) {
+      background-color: var(--topbar-hover);
+    }
+
+    .topbar-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .topbar-btn.active-toggle {
+      background-color: var(--guide-badge-bg);
+      color: var(--guide-badge-text);
+      border-color: rgba(96, 165, 250, 0.3);
+    }
+
+    .breadcrumb-sep {
+      color: var(--text-muted);
+      margin: 0 2px;
+      opacity: 0.6;
+    }
+
+    /* Workspace Stage */
+    .stage-container {
+      width: 100%;
+      padding: 28px 16px 64px 16px;
+      display: flex;
+      justify-content: center;
+      min-height: calc(100vh - 44px);
+    }
+
+    /* =========================================================
+       3. Paper Sheet Geometry (Identical across Both Views)
+       ========================================================= */
+    .paper-sheet {
+      position: relative;
+      width: 816px;
+      max-width: 100%;
+      min-height: 1056px;
+      background-color: var(--sheet-bg);
+      box-shadow: var(--sheet-shadow);
+      border: 1px solid var(--sheet-border);
+      border-radius: 3px;
+      padding: 96px 136px 76px 136px;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    /* Responsive adjustments for smaller screens while keeping ratio */
+    @media (max-width: 848px) {
+      .paper-sheet {
+        padding: 64px 8vw 68px 8vw;
+        min-height: 920px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .paper-sheet {
+        padding: 48px 22px 64px 22px;
+      }
+    }
+
+    /* =========================================================
+       4. Academic Paper Typography & LaTeX Styling
+       ========================================================= */
+    .paper-typography {
+      font-family: "STIX Two Text", "Times New Roman", "Liberation Serif", Georgia, serif;
+      font-size: 14.2px;
+      line-height: 1.38;
+      color: var(--text-primary);
+      text-align: justify;
+      hyphens: auto;
+      -webkit-hyphens: auto;
+    }
+
+    .paper-heading-h2 {
+      font-family: "STIX Two Text", "Times New Roman", "Liberation Serif", Georgia, serif;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-heading);
+      margin-top: 24px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      line-height: 1.25;
+      transition: opacity 0.2s ease;
+    }
+
+    .paper-heading-h3 {
+      font-family: "STIX Two Text", "Times New Roman", "Liberation Serif", Georgia, serif;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-heading);
+      margin-top: 18px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      line-height: 1.25;
+      transition: opacity 0.2s ease;
+    }
+
+    /* Zero-layout-shift clickable paragraph */
+    .paper-para {
+      position: relative;
+      margin-top: 0;
+      margin-bottom: 10.5px;
+      text-indent: 0;
+      /* Negative margin + matching padding ensures 0px layout shift on hover */
+      padding: 6px 10px;
+      margin: -6px -10px 4.5px -10px;
+      border-radius: 5px;
+      border-left: 2px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.2s ease;
+    }
+
+    .paper-para:hover {
+      background-color: var(--para-hover-bg);
+      border-left-color: var(--para-hover-border);
+    }
+
+    /* Unobtrusive Notion-like hover hint badge in right margin */
+    .para-hover-hint {
+      position: absolute;
+      right: -102px;
+      top: 6px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--guide-badge-text);
+      background-color: var(--guide-badge-bg);
+      border: 1px solid rgba(96, 165, 250, 0.25);
+      padding: 2px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateX(-4px);
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .paper-para:hover .para-hover-hint {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    @media (max-width: 848px) {
+      .para-hover-hint {
+        right: 6px;
+        top: -18px;
+      }
+    }
+
+    /* Inline Math & LaTeX Hyperref Boxes */
+    .paper-typography i {
+      font-style: italic;
+    }
+
+    .paper-typography sub {
+      font-size: 0.72em;
+      line-height: 0;
+      position: relative;
+      vertical-align: baseline;
+      bottom: -0.22em;
+    }
+
+    .math-vec {
+      font-weight: 700;
+      font-style: normal;
+    }
+
+    .cite-box {
+      border: 1px solid var(--cite-green);
+      padding: 0 1px;
+      line-height: 1.08;
+      display: inline-block;
+      border-radius: 1px;
+    }
+
+    .ref-box {
+      border: 1px solid var(--ref-red);
+      padding: 0 1px;
+      line-height: 1.08;
+      display: inline-block;
+      border-radius: 1px;
+    }
+
+    /* Page Number Footer */
+    .paper-page-number {
+      position: absolute;
+      bottom: 40px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: "STIX Two Text", "Times New Roman", serif;
+      font-size: 13.5px;
+      color: var(--text-primary);
+      transition: opacity 0.2s ease;
+      pointer-events: none;
+    }
+
+    /* Transition dissolve state on Paper View before mounting Focus View */
+    .is-dissolving .paper-heading-h2,
+    .is-dissolving .paper-heading-h3,
+    .is-dissolving .paper-page-number,
+    .is-dissolving .paper-para:not(.is-transition-target) {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
+
+    .is-dissolving .paper-para.is-transition-target {
+      background-color: transparent !important;
+      border-left-color: transparent !important;
+    }
+
+    .is-dissolving .paper-para.is-transition-target .para-hover-hint {
+      opacity: 0 !important;
+    }
+
+    /* =========================================================
+       5. Focus Sub-Page View (Notion-style Spatial Anchoring)
+       ========================================================= */
+    .focus-sheet {
+      /* Same width, shadow, horizontal padding as .paper-sheet,
+         but padding-top is set dynamically to 0 so the inner anchor spacer
+         controls the exact Y pixel coordinate. */
+      padding-top: 0 !important;
+      padding-bottom: 96px;
+    }
+
+    /* Faint ghost layer of the full paper for spatial-anchoring verification */
+    .ghost-context-layer {
+      position: absolute;
+      inset: 0;
+      padding: 96px 136px 76px 136px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    @media (max-width: 848px) {
+      .ghost-context-layer {
+        padding: 64px 8vw 68px 8vw;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .ghost-context-layer {
+        padding: 48px 22px 64px 22px;
+      }
+    }
+
+    body.show-spatial-guides .ghost-context-layer {
+      opacity: 0.11;
+    }
+
+    .ghost-context-layer .ghost-active {
+      opacity: 0 !important;
+    }
+
+    /* Spatial Anchor Guide Line (visible when "位置参考" is toggled on) */
+    .spatial-anchor-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed var(--guide-line);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 15;
+    }
+
+    body.show-spatial-guides .spatial-anchor-line {
+      opacity: 1;
+    }
+
+    .spatial-anchor-label {
+      position: absolute;
+      left: 10px;
+      top: -19px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10.5px;
+      color: var(--guide-badge-text);
+      background-color: var(--guide-badge-bg);
+      padding: 1px 6px;
+      border-radius: 3px;
+    }
+
+    /* Focused Original Paragraph Container */
+    .focus-anchor-flow {
+      position: relative;
+      z-index: 10;
+    }
+
+    .focus-original-para {
+      /* Matches exact text box geometry of .paper-para without hover shift */
+      margin: 0;
+      padding: 0;
+      position: relative;
+    }
+
+    /* Chinese Translation Block revealed directly below original paragraph */
+    .zh-translation-block {
+      margin-top: 20px;
+      padding: 16px 18px 18px 18px;
+      background-color: var(--zh-card-bg);
+      border-left: 2.5px solid var(--zh-card-border);
+      border-radius: 0 8px 8px 0;
+      opacity: 0;
+      transform: translateY(10px);
+      animation: revealTranslation 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes revealTranslation {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .zh-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--zh-divider);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    }
+
+    .zh-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--guide-badge-text);
+      background-color: var(--guide-badge-bg);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .zh-meta-coord {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .zh-body {
+      font-family: "Noto Serif SC", "Songti SC", "PingFang SC", "Microsoft YaHei", serif;
+      font-size: 14.5px;
+      line-height: 1.78;
+      color: var(--text-zh);
+      text-align: justify;
+    }
+
+    .zh-note {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .focus-footer-hint {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      opacity: 0;
+      animation: revealTranslation 0.32s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+    }
+
+    /* Utility for hidden view that can still be measured offscreen */
+    .view-hidden {
+      display: none !important;
+    }
+
+    .view-measuring {
+      display: flex !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      z-index: -1 !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- =========================================================
+       Notion-Style Sticky Top Navigation Bar
+       ========================================================= -->
+  <header class="notion-topbar">
+    <!-- Left: Breadcrumb Trail -->
+    <nav class="flex items-center min-w-0 overflow-hidden" aria-label="Breadcrumb">
+      <span class="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-medium truncate" style="color: var(--text-primary);">
+        <span aria-hidden="true">📄</span>
+        <span class="truncate">Attention Is All You Need</span>
+      </span>
+      <span class="breadcrumb-sep">/</span>
+      <button id="breadcrumb-page-btn" class="topbar-btn font-medium" title="返回第 2 页全文">
+        Page 2
+      </button>
+      <span id="breadcrumb-focus-sep" class="breadcrumb-sep hidden">/</span>
+      <span id="breadcrumb-focus-label" class="hidden text-xs sm:text-[13px] font-medium truncate px-1.5 py-0.5 rounded" style="color: var(--guide-badge-text); background: var(--guide-badge-bg);">
+        §2 Background · P4
+      </span>
+    </nav>
+
+    <!-- Right: Focus Controls & Tech-Validation Toggles -->
+    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <!-- Focus-only controls -->
+      <div id="focus-nav-controls" class="hidden items-center gap-1 mr-1 pr-2" style="border-right: 1px solid var(--topbar-border);">
+        <button id="btn-back-full" class="topbar-btn" title="返回全文 (Esc)">
+          <span>←</span>
+          <span class="hidden sm:inline">返回全文</span>
+          <kbd class="hidden md:inline text-[10px] opacity-60 px-1 rounded" style="border: 1px solid var(--topbar-border);">Esc</kbd>
+        </button>
+        <button id="btn-prev-para" class="topbar-btn" title="上一段 (↑ / K)">
+          <span>↑</span>
+          <span class="hidden md:inline">上一段</span>
+        </button>
+        <button id="btn-next-para" class="topbar-btn" title="下一段 (↓ / J)">
+          <span>↓</span>
+          <span class="hidden md:inline">下一段</span>
+        </button>
+      </div>
+
+      <!-- Spatial Guide Toggle (for verifying 0px shift) -->
+      <button id="btn-toggle-guides" class="topbar-btn" title="在聚焦页显示原文虚影与 Y 轴坐标参考线">
+        <span aria-hidden="true">⌖</span>
+        <span class="hidden sm:inline">位置参考</span>
+      </button>
+
+      <!-- Theme Toggle: Dark PDF vs Light Paper -->
+      <button id="btn-toggle-theme" class="topbar-btn" title="切换原图深色 / 论文白底">
+        <span id="theme-icon" aria-hidden="true">🌙</span>
+        <span id="theme-label" class="hidden sm:inline">原图深色</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       VIEW 1: Full Paper Reading Page (#/page/2)
+       ========================================================= -->
+  <main id="paper-page-view" class="stage-container">
+    <article id="paper-sheet" class="paper-sheet paper-typography" aria-label="Attention Is All You Need Page 2">
+      <!-- Populated dynamically from PAPER_BLOCKS so both views share 100% identical DOM structure -->
+      <div id="paper-content-root"></div>
+      <div class="paper-page-number">2</div>
+    </article>
+  </main>
+
+  <!-- =========================================================
+       VIEW 2: Notion-Style Paragraph Focus Sub-Page (#/page/2/focus/pX)
+       ========================================================= -->
+  <main id="focus-page-view" class="stage-container view-hidden">
+    <article id="focus-sheet" class="paper-sheet focus-sheet paper-typography" aria-label="Focused Paragraph Sub-Page">
+      <!-- Optional faint ghost layer of full paper (toggled via "位置参考") -->
+      <div id="ghost-context-layer" class="ghost-context-layer" aria-hidden="true"></div>
+
+      <!-- Optional Y-axis spatial anchor line (toggled via "位置参考") -->
+      <div id="spatial-anchor-line" class="spatial-anchor-line" aria-hidden="true">
+        <span id="spatial-anchor-label" class="spatial-anchor-label">Y: 0px</span>
+      </div>
+
+      <!-- Spatially Anchored Content Flow: padding-top dynamically equals exact measured offsetTop -->
+      <div id="focus-anchor-flow" class="focus-anchor-flow">
+        <!-- Exact Original English Paragraph -->
+        <div id="focus-original-para" class="focus-original-para"></div>
+
+        <!-- Chinese Translation Block Directly Below -->
+        <section id="zh-translation-block" class="zh-translation-block" aria-label="中文译文">
+          <div class="zh-header">
+            <span class="zh-badge">
+              <span>中文译文</span>
+            </span>
+            <span id="zh-meta-coord" class="zh-meta-coord">空间锚点 Y: 0px · 段落 P1</span>
+          </div>
+          <div id="zh-body" class="zh-body"></div>
+        </section>
+
+        <!-- Subtle Navigation Footer -->
+        <div class="focus-footer-hint">
+          <span>点击空白边距或按 <kbd class="px-1 py-0.5 rounded text-[10px]" style="border: 1px solid var(--topbar-border);">Esc</kbd> 返回全文</span>
+          <span>按 <kbd class="px-1 py-0.5 rounded text-[10px]" style="border: 1px solid var(--topbar-border);">↑</kbd> / <kbd class="px-1 py-0.5 rounded text-[10px]" style="border: 1px solid var(--topbar-border);">↓</kbd> 切换段落</span>
+        </div>
+      </div>
+
+      <div class="paper-page-number" style="opacity: 0.28;">2</div>
+    </article>
+  </main>
+
+  <script>
+    /**
+     * =========================================================
+     * 1. Exact Paper Content Data (Page 2 of "Attention Is All You Need")
+     * =========================================================
+     */
+    const PAPER_BLOCKS = [
+      {
+        type: 'para',
+        id: 'p1',
+        label: 'P1',
+        section: '1 Introduction (cont.)',
+        en: `Recurrent models typically factor computation along the symbol positions of the input and output sequences. Aligning the positions to steps in computation time, they generate a sequence of hidden states <i>h<sub>t</sub></i>, as a function of the previous hidden state <i>h<sub>t−1</sub></i> and the input for position <i>t</i>. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples. Recent work has achieved significant improvements in computational efficiency through factorization tricks [<span class="cite-box">18</span>] and conditional computation [<span class="cite-box">26</span>], while also improving model performance in case of the latter. The fundamental constraint of sequential computation, however, remains.`,
+        zh: `循环模型通常沿着输入和输出序列的符号位置来分解计算。通过将这些位置与计算时间步对齐，模型生成一系列隐藏状态 <i>h<sub>t</sub></i>，它是前一时刻隐藏状态 <i>h<sub>t−1</sub></i> 与当前位置 <i>t</i> 的输入的函数。这种固有的顺序特性阻碍了训练样本内部的并行化；当序列长度较长时，这一问题变得尤为关键，因为显存限制制约了跨样本的批处理（batching）。近期研究通过分解技巧 [<span class="cite-box">18</span>] 和条件计算 [<span class="cite-box">26</span>] 在计算效率上取得了显著提升，且后者还同时改善了模型性能。然而，顺序计算这一根本性限制依然存在。`
+      },
+      {
+        type: 'para',
+        id: 'p2',
+        label: 'P2',
+        section: '1 Introduction (cont.)',
+        en: `Attention mechanisms have become an integral part of compelling sequence modeling and transduction models in various tasks, allowing modeling of dependencies without regard to their distance in the input or output sequences [<span class="cite-box">2</span>, <span class="cite-box">16</span>]. In all but a few cases [<span class="cite-box">22</span>], however, such attention mechanisms are used in conjunction with a recurrent network.`,
+        zh: `注意力机制已成为各类任务中主流序列建模与转导模型不可或缺的组成部分，它能够对依赖关系进行建模，而无需考虑其在输入或输出序列中的距离 [<span class="cite-box">2</span>, <span class="cite-box">16</span>]。然而，除了极少数情况 [<span class="cite-box">22</span>] 外，这类注意力机制都是与循环网络结合使用的。`
+      },
+      {
+        type: 'para',
+        id: 'p3',
+        label: 'P3',
+        section: '1 Introduction (cont.)',
+        en: `In this work we propose the Transformer, a model architecture eschewing recurrence and instead relying entirely on an attention mechanism to draw global dependencies between input and output. The Transformer allows for significantly more parallelization and can reach a new state of the art in translation quality after being trained for as little as twelve hours on eight P100 GPUs.`,
+        zh: `在这项工作中，我们提出了 Transformer——一种摒弃循环结构、转而完全依赖注意力机制来捕获输入与输出之间全局依赖关系的模型架构。Transformer 能够实现显著更高的并行度，仅需在八块 P100 GPU 上训练短短十二小时，便可在翻译质量上达到全新的最优水平（SOTA）。`
+      },
+      {
+        type: 'h2',
+        num: '2',
+        title: 'Background'
+      },
+      {
+        type: 'para',
+        id: 'p4',
+        label: 'P4',
+        section: '§2 Background',
+        en: `The goal of reducing sequential computation also forms the foundation of the Extended Neural GPU [<span class="cite-box">20</span>], ByteNet [<span class="cite-box">15</span>] and ConvS2S [<span class="cite-box">8</span>], all of which use convolutional neural networks as basic building block, computing hidden representations in parallel for all input and output positions. In these models, the number of operations required to relate signals from two arbitrary input or output positions grows in the distance between positions, linearly for ConvS2S and logarithmically for ByteNet. This makes it more difficult to learn dependencies between distant positions [<span class="cite-box">11</span>]. In the Transformer this is reduced to a constant number of operations, albeit at the cost of reduced effective resolution due to averaging attention-weighted positions, an effect we counteract with Multi-Head Attention as described in section <span class="ref-box">3.2</span>.`,
+        zh: `减少顺序计算这一目标同样构成了 Extended Neural GPU [<span class="cite-box">20</span>]、ByteNet [<span class="cite-box">15</span>] 和 ConvS2S [<span class="cite-box">8</span>] 的基础；这些模型均以卷积神经网络作为基本构建模块，为所有输入和输出位置并行计算隐藏表示。在这些模型中，关联任意两个输入或输出位置信号所需的操作数会随位置间距离而增长——对于 ConvS2S 是线性增长，对于 ByteNet 则是对数增长。这使得学习远距离位置之间的依赖关系变得更加困难 [<span class="cite-box">11</span>]。而在 Transformer 中，这一开销被缩减为常数级操作数，尽管代价是由于对注意力加权位置取平均而导致有效分辨率下降——正如第 <span class="ref-box">3.2</span> 节所述，我们通过多头注意力机制（Multi-Head Attention）抵消了这一影响。`
+      },
+      {
+        type: 'para',
+        id: 'p5',
+        label: 'P5',
+        section: '§2 Background',
+        en: `Self-attention, sometimes called intra-attention is an attention mechanism relating different positions of a single sequence in order to compute a representation of the sequence. Self-attention has been used successfully in a variety of tasks including reading comprehension, abstractive summarization, textual entailment and learning task-independent sentence representations [<span class="cite-box">4</span>, <span class="cite-box">22</span>, <span class="cite-box">23</span>, <span class="cite-box">19</span>].`,
+        zh: `自注意力（Self-attention，有时也称为内部注意力 intra-attention）是一种关联单个序列中不同位置以计算该序列表示的注意力机制。自注意力已在多种任务中得到成功应用，包括阅读理解、抽象式摘要、文本蕴含以及学习与任务无关的句子表示 [<span class="cite-box">4</span>, <span class="cite-box">22</span>, <span class="cite-box">23</span>, <span class="cite-box">19</span>]。`
+      },
+      {
+        type: 'para',
+        id: 'p6',
+        label: 'P6',
+        section: '§2 Background',
+        en: `End-to-end memory networks are based on a recurrent attention mechanism instead of sequence-aligned recurrence and have been shown to perform well on simple-language question answering and language modeling tasks [<span class="cite-box">28</span>].`,
+        zh: `端到端记忆网络基于循环注意力机制而非与序列对齐的循环结构，并已被证明在简单语言问答和语言建模任务上表现良好 [<span class="cite-box">28</span>]。`
+      },
+      {
+        type: 'para',
+        id: 'p7',
+        label: 'P7',
+        section: '§2 Background',
+        en: `To the best of our knowledge, however, the Transformer is the first transduction model relying entirely on self-attention to compute representations of its input and output without using sequence-aligned RNNs or convolution. In the following sections, we will describe the Transformer, motivate self-attention and discuss its advantages over models such as [<span class="cite-box">14</span>, <span class="cite-box">15</span>] and [<span class="cite-box">8</span>].`,
+        zh: `然而，据我们所知，Transformer 是第一个完全依赖自注意力来计算输入和输出表示、而不使用与序列对齐的 RNN 或卷积的转导模型。在接下来的章节中，我们将详细介绍 Transformer，阐明采用自注意力的动机，并讨论其相较于 [<span class="cite-box">14</span>, <span class="cite-box">15</span>] 和 [<span class="cite-box">8</span>] 等模型的优势。`
+      },
+      {
+        type: 'h2',
+        num: '3',
+        title: 'Model Architecture'
+      },
+      {
+        type: 'para',
+        id: 'p8',
+        label: 'P8',
+        section: '§3 Model Architecture',
+        en: `Most competitive neural sequence transduction models have an encoder-decoder structure [<span class="cite-box">5</span>, <span class="cite-box">2</span>, <span class="cite-box">29</span>]. Here, the encoder maps an input sequence of symbol representations (<i>x</i><sub>1</sub>, …, <i>x<sub>n</sub></i>) to a sequence of continuous representations <b class="math-vec">z</b> = (<i>z</i><sub>1</sub>, …, <i>z<sub>n</sub></i>). Given <b class="math-vec">z</b>, the decoder then generates an output sequence (<i>y</i><sub>1</sub>, …, <i>y<sub>m</sub></i>) of symbols one element at a time. At each step the model is auto-regressive [<span class="cite-box">9</span>], consuming the previously generated symbols as additional input when generating the next.`,
+        zh: `大多数具有竞争力的神经序列转导模型都采用编码器-解码器（encoder-decoder）结构 [<span class="cite-box">5</span>, <span class="cite-box">2</span>, <span class="cite-box">29</span>]。在此结构中，编码器将符号表示的输入序列 (<i>x</i><sub>1</sub>, …, <i>x<sub>n</sub></i>) 映射为连续表示序列 <b class="math-vec">z</b> = (<i>z</i><sub>1</sub>, …, <i>z<sub>n</sub></i>)。在给定 <b class="math-vec">z</b> 的条件下，解码器随后逐个元素地生成符号的输出序列 (<i>y</i><sub>1</sub>, …, <i>y<sub>m</sub></i>)。在每一步中，模型都是自回归的 [<span class="cite-box">9</span>]，即在生成下一个符号时，会将此前已生成的符号作为额外输入。`
+      },
+      {
+        type: 'para',
+        id: 'p9',
+        label: 'P9',
+        section: '§3 Model Architecture',
+        en: `The Transformer follows this overall architecture using stacked self-attention and point-wise, fully connected layers for both the encoder and decoder, shown in the left and right halves of Figure <span class="ref-box">1</span>, respectively.`,
+        zh: `Transformer 遵循这一整体架构，在编码器和解码器中均使用堆叠的自注意力层和逐位置全连接层，分别如图 <span class="ref-box">1</span> 的左半部分和右半部分所示。`
+      },
+      {
+        type: 'h3',
+        num: '3.1',
+        title: 'Encoder and Decoder Stacks'
+      },
+      {
+        type: 'para',
+        id: 'p10',
+        label: 'P10',
+        section: '§3.1 Encoder & Decoder',
+        en: `<b>Encoder:</b>&nbsp;&nbsp;&nbsp;The encoder is composed of a stack of <i>N</i> = 6 identical layers. Each layer has two sub-layers. The first is a multi-head self-attention mechanism, and the second is a simple, position-`,
+        zh: `<b>编码器：</b>编码器由 <i>N</i> = 6 个完全相同的层堆叠而成。每一层包含两个子层：第一个是多头自注意力机制，第二个是一个简单的、逐位置——<span class="zh-note">（本页原文断行处，接下一页：逐位置全连接前馈网络）</span>`
+      }
+    ];
+
+    const PARAGRAPHS = PAPER_BLOCKS.filter(b => b.type === 'para');
+
+    /**
+     * =========================================================
+     * 2. DOM References & Application State
+     * =========================================================
+     */
+    const paperPageView = document.getElementById('paper-page-view');
+    const paperSheet = document.getElementById('paper-sheet');
+    const paperContentRoot = document.getElementById('paper-content-root');
+
+    const focusPageView = document.getElementById('focus-page-view');
+    const focusSheet = document.getElementById('focus-sheet');
+    const ghostContextLayer = document.getElementById('ghost-context-layer');
+    const spatialAnchorLine = document.getElementById('spatial-anchor-line');
+    const spatialAnchorLabel = document.getElementById('spatial-anchor-label');
+    const focusAnchorFlow = document.getElementById('focus-anchor-flow');
+    const focusOriginalPara = document.getElementById('focus-original-para');
+    const zhTranslationBlock = document.getElementById('zh-translation-block');
+    const zhMetaCoord = document.getElementById('zh-meta-coord');
+    const zhBody = document.getElementById('zh-body');
+
+    const breadcrumbPageBtn = document.getElementById('breadcrumb-page-btn');
+    const breadcrumbFocusSep = document.getElementById('breadcrumb-focus-sep');
+    const breadcrumbFocusLabel = document.getElementById('breadcrumb-focus-label');
+    const focusNavControls = document.getElementById('focus-nav-controls');
+    const btnBackFull = document.getElementById('btn-back-full');
+    const btnPrevPara = document.getElementById('btn-prev-para');
+    const btnNextPara = document.getElementById('btn-next-para');
+    const btnToggleGuides = document.getElementById('btn-toggle-guides');
+    const btnToggleTheme = document.getElementById('btn-toggle-theme');
+    const themeIcon = document.getElementById('theme-icon');
+    const themeLabel = document.getElementById('theme-label');
+
+    const state = {
+      currentView: 'paper', // 'paper' | 'focus'
+      focusedId: null,
+      savedScrollY: 0,
+      isTransitioning: false,
+      showGuides: false,
+      theme: 'dark'
+    };
+
+    /**
+     * =========================================================
+     * 3. Render Paper Content & Ghost Context Layer
+     * =========================================================
+     */
+    function buildPaperMarkup(isGhost = false) {
+      const frag = document.createDocumentFragment();
+
+      PAPER_BLOCKS.forEach(block => {
+        if (block.type === 'h2') {
+          const h2 = document.createElement('h2');
+          h2.className = 'paper-heading-h2';
+          h2.innerHTML = `<span>${block.num}</span><span>${block.title}</span>`;
+          frag.appendChild(h2);
+        } else if (block.type === 'h3') {
+          const h3 = document.createElement('h3');
+          h3.className = 'paper-heading-h3';
+          h3.innerHTML = `<span>${block.num}</span><span>${block.title}</span>`;
+          frag.appendChild(h3);
+        } else if (block.type === 'para') {
+          const p = document.createElement('p');
+          p.className = 'paper-para';
+          p.dataset.paraId = block.id;
+          p.innerHTML = block.en;
+
+          if (!isGhost) {
+            const hint = document.createElement('span');
+            hint.className = 'para-hover-hint';
+            hint.textContent = '进入聚焦页 ↗';
+            p.appendChild(hint);
+
+            p.addEventListener('click', (e) => {
+              e.stopPropagation();
+              handleParagraphClick(block.id, p);
+            });
+          } else {
+            p.style.pointerEvents = 'none';
+          }
+
+          frag.appendChild(p);
+        }
+      });
+
+      return frag;
+    }
+
+    function initPaperDOM() {
+      paperContentRoot.innerHTML = '';
+      paperContentRoot.appendChild(buildPaperMarkup(false));
+
+      ghostContextLayer.innerHTML = '';
+      ghostContextLayer.appendChild(buildPaperMarkup(true));
+    }
+
+    /**
+     * =========================================================
+     * 4. Spatial Measurement Engine (Exact Y-Coordinate Anchoring)
+     * =========================================================
+     * Measures the exact top offset of a paragraph's text box
+     * relative to the top edge of `.paper-sheet`.
+     */
+    function measureParagraphTopInSheet(paraId) {
+      const wasHidden = paperPageView.classList.contains('view-hidden');
+      if (wasHidden) {
+        paperPageView.classList.remove('view-hidden');
+        paperPageView.classList.add('view-measuring');
+      }
+
+      const sheetRect = paperSheet.getBoundingClientRect();
+      const paraEl = paperContentRoot.querySelector(`[data-para-id="${paraId}"]`);
+      let exactTextTop = 96;
+
+      if (paraEl) {
+        const paraRect = paraEl.getBoundingClientRect();
+        const computed = window.getComputedStyle(paraEl);
+        const padTop = parseFloat(computed.paddingTop) || 0;
+        // Exact Y coordinate of the first line of text inside the paper sheet
+        exactTextTop = Math.round((paraRect.top - sheetRect.top) + padTop);
+      }
+
+      if (wasHidden) {
+        paperPageView.classList.remove('view-measuring');
+        paperPageView.classList.add('view-hidden');
+      }
+
+      return exactTextTop;
+    }
+
+    /**
+     * =========================================================
+     * 5. View Transitions & SPA Hash Routing
+     * =========================================================
+     */
+    function handleParagraphClick(paraId, paraEl) {
+      if (state.isTransitioning) return;
+      state.isTransitioning = true;
+
+      // Capture exact scroll position and geometric anchor BEFORE dissolving
+      state.savedScrollY = window.scrollY;
+      const measuredTop = measureParagraphTopInSheet(paraId);
+
+      // Step 1: Smoothly dissolve all non-clicked elements in Paper View (~180ms)
+      paraEl.classList.add('is-transition-target');
+      paperSheet.classList.add('is-dissolving');
+
+      setTimeout(() => {
+        paperSheet.classList.remove('is-dissolving');
+        paraEl.classList.remove('is-transition-target');
+        state.isTransitioning = false;
+
+        // Navigate via hash route (triggers renderFocusView with preserved coordinate)
+        window.location.hash = `#/page/2/focus/${paraId}`;
+        // Ensure exact measuredTop is applied immediately
+        renderFocusView(paraId, {
+          preMeasuredTop: measuredTop,
+          preserveScrollY: state.savedScrollY,
+          autoScrollToPara: false
+        });
+      }, 190);
+    }
+
+    function renderPaperView(restoreScroll = true) {
+      state.currentView = 'paper';
+      state.focusedId = null;
+
+      focusPageView.classList.add('view-hidden');
+      paperPageView.classList.remove('view-hidden');
+
+      // Update Notion Topbar
+      breadcrumbFocusSep.classList.add('hidden');
+      breadcrumbFocusLabel.classList.add('hidden');
+      focusNavControls.classList.add('hidden');
+      focusNavControls.classList.remove('flex');
+
+      if (restoreScroll) {
+        window.scrollTo({ top: state.savedScrollY, behavior: 'instant' });
+      }
+    }
+
+    function renderFocusView(paraId, options = {}) {
+      const para = PARAGRAPHS.find(p => p.id === paraId);
+      if (!para) {
+        window.location.hash = '#/page/2';
+        return;
+      }
+
+      const {
+        preMeasuredTop = null,
+        preserveScrollY = null,
+        autoScrollToPara = true
+      } = options;
+
+      state.currentView = 'focus';
+      state.focusedId = paraId;
+
+      const anchorTop = preMeasuredTop !== null
+        ? preMeasuredTop
+        : measureParagraphTopInSheet(paraId);
+
+      // Switch visible views
+      paperPageView.classList.add('view-hidden');
+      focusPageView.classList.remove('view-hidden');
+
+      // Apply exact spatial anchor Y coordinate
+      focusAnchorFlow.style.paddingTop = `${anchorTop}px`;
+      spatialAnchorLine.style.top = `${anchorTop}px`;
+      spatialAnchorLabel.textContent = `锚点 Y: ${anchorTop}px`;
+
+      // Highlight/hide active paragraph in ghost layer so it doesn't double-render
+      ghostContextLayer.querySelectorAll('.paper-para').forEach(el => {
+        el.classList.toggle('ghost-active', el.dataset.paraId === paraId);
+      });
+
+      // Populate original English text & Chinese translation
+      focusOriginalPara.innerHTML = para.en;
+      zhMetaCoord.textContent = `空间锚点 Y: ${anchorTop}px · 段落 ${para.label}`;
+      zhBody.innerHTML = para.zh;
+
+      // Retrigger smooth reveal animation for Chinese translation block
+      zhTranslationBlock.style.animation = 'none';
+      void zhTranslationBlock.offsetWidth; // force reflow
+      zhTranslationBlock.style.animation = '';
+
+      // Update Notion Topbar & Prev/Next buttons
+      breadcrumbFocusSep.classList.remove('hidden');
+      breadcrumbFocusLabel.classList.remove('hidden');
+      breadcrumbFocusLabel.textContent = `${para.section} · ${para.label}`;
+      focusNavControls.classList.remove('hidden');
+      focusNavControls.classList.add('flex');
+
+      const idx = PARAGRAPHS.findIndex(p => p.id === paraId);
+      btnPrevPara.disabled = idx <= 0;
+      btnNextPara.disabled = idx >= PARAGRAPHS.length - 1;
+
+      // Scroll handling: keep eye locked on original paragraph if entered by click
+      if (preserveScrollY !== null) {
+        window.scrollTo({ top: preserveScrollY, behavior: 'instant' });
+        // If newly revealed Chinese translation extends below viewport fold, gently nudge scroll
+        requestAnimationFrame(() => {
+          const zhRect = zhTranslationBlock.getBoundingClientRect();
+          const viewportH = window.innerHeight;
+          if (zhRect.bottom > viewportH - 24) {
+            const delta = Math.min(zhRect.bottom - viewportH + 48, 220);
+            window.scrollBy({ top: delta, behavior: 'smooth' });
+          }
+        });
+      } else if (autoScrollToPara) {
+        // When switching via ↑/↓ or opening hash directly, scroll smoothly to bring anchored para into view
+        requestAnimationFrame(() => {
+          const sheetTop = focusSheet.getBoundingClientRect().top + window.scrollY;
+          const targetY = Math.max(0, sheetTop + anchorTop - 120);
+          window.scrollTo({ top: targetY, behavior: 'smooth' });
+        });
+      }
+    }
+
+    function syncRouteFromHash() {
+      const hash = window.location.hash || '#/page/2';
+      const focusMatch = hash.match(/^#\/page\/2\/focus\/(p\d+)$/);
+
+      if (focusMatch) {
+        const paraId = focusMatch[1];
+        // Avoid redundant re-render if already focused on this exact paragraph
+        if (state.currentView !== 'focus' || state.focusedId !== paraId) {
+          renderFocusView(paraId, { autoScrollToPara: true });
+        }
+      } else {
+        if (hash !== '#/page/2') {
+          history.replaceState(null, '', '#/page/2');
+        }
+        renderPaperView(true);
+      }
+    }
+
+    function navigateToPaper() {
+      if (window.location.hash !== '#/page/2') {
+        window.location.hash = '#/page/2';
+      } else {
+        renderPaperView(true);
+      }
+    }
+
+    function navigateSiblingParagraph(step) {
+      if (state.currentView !== 'focus' || !state.focusedId) return;
+      const idx = PARAGRAPHS.findIndex(p => p.id === state.focusedId);
+      const nextIdx = idx + step;
+      if (nextIdx >= 0 && nextIdx < PARAGRAPHS.length) {
+        const nextId = PARAGRAPHS[nextIdx].id;
+        window.location.hash = `#/page/2/focus/${nextId}`;
+      }
+    }
+
+    /**
+     * =========================================================
+     * 6. Event Listeners (Keyboard, Resize, Margin Click, Toggles)
+     * =========================================================
+     */
+    window.addEventListener('hashchange', syncRouteFromHash);
+
+    breadcrumbPageBtn.addEventListener('click', navigateToPaper);
+    btnBackFull.addEventListener('click', navigateToPaper);
+    btnPrevPara.addEventListener('click', () => navigateSiblingParagraph(-1));
+    btnNextPara.addEventListener('click', () => navigateSiblingParagraph(1));
+
+    // Clicking empty margin space in Focus View returns to Full Paper View
+    focusPageView.addEventListener('click', (e) => {
+      if (e.target === focusPageView || e.target === focusSheet) {
+        navigateToPaper();
+      }
+    });
+
+    // Keyboard shortcuts: Esc to exit focus, ArrowUp/Down or J/K to switch paragraphs
+    window.addEventListener('keydown', (e) => {
+      if (state.currentView !== 'focus') return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        navigateToPaper();
+      } else if (e.key === 'ArrowUp' || e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        navigateSiblingParagraph(-1);
+      } else if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        navigateSiblingParagraph(1);
+      }
+    });
+
+    // Toggle Spatial Reference Guides (ghost paper + Y-axis anchor line)
+    btnToggleGuides.addEventListener('click', () => {
+      state.showGuides = !state.showGuides;
+      document.body.classList.toggle('show-spatial-guides', state.showGuides);
+      btnToggleGuides.classList.toggle('active-toggle', state.showGuides);
+    });
+
+    // Toggle Theme (Dark PDF vs Light Paper)
+    btnToggleTheme.addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      themeIcon.textContent = state.theme === 'dark' ? '🌙' : '☀️';
+      themeLabel.textContent = state.theme === 'dark' ? '原图深色' : '论文白底';
+    });
+
+    // Recalculate exact Y anchor on window resize so responsive layout stays aligned
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (state.currentView !== 'focus' || !state.focusedId) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const updatedTop = measureParagraphTopInSheet(state.focusedId);
+        focusAnchorFlow.style.paddingTop = `${updatedTop}px`;
+        spatialAnchorLine.style.top = `${updatedTop}px`;
+        spatialAnchorLabel.textContent = `锚点 Y: ${updatedTop}px`;
+        const para = PARAGRAPHS.find(p => p.id === state.focusedId);
+        if (para) {
+          zhMetaCoord.textContent = `空间锚点 Y: ${updatedTop}px · 段落 ${para.label}`;
+        }
+      }, 100);
+    });
+
+    /**
+     * =========================================================
+     * 7. Boot Application
+     * =========================================================
+     */
+    initPaperDOM();
+    if (!window.location.hash) {
+      history.replaceState(null, '', '#/page/2');
+    }
+    syncRouteFromHash();
+  </script>
+</body>
+</html>

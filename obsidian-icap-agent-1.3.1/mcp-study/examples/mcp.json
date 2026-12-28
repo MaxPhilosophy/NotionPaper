@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "echo": {
+      "command": "node",
+      "args": ["C:/path/to/mcp-study/examples/echo-server.mjs"],
+      "description": "学习用：回显文本的最小 stdio MCP 服务器"
+    },
+    "docs": {
+      "url": "https://mcp.example.com/mcp",
+      "enabled": false,
+      "description": "示例：Streamable HTTP 服务器（默认关闭）"
+    }
+  }
+}

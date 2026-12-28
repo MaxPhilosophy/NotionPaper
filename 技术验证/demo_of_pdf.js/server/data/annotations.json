@@ -1,0 +1,49 @@
+[
+  {
+    "id": "ann_fc9a97374846",
+    "docId": "attention-is-all-you-need",
+    "page": 4,
+    "rects": [
+      {
+        "page": 4,
+        "x0": 0.593362,
+        "y0": 0.088726,
+        "x1": 0.734892,
+        "y1": 0.102253
+      }
+    ],
+    "color": "violet",
+    "text": "Multi-Head Attention",
+    "note": "what should I do",
+    "blockId": null,
+    "createdAt": "2026-12-27T08:19:09.440Z",
+    "updatedAt": "2026-12-27T08:23:25.411Z"
+  },
+  {
+    "id": "ann_c28e4ea2fae7",
+    "docId": "attention-is-all-you-need",
+    "page": 8,
+    "rects": [
+      {
+        "page": 8,
+        "x0": 0.291358,
+        "y0": 0.808025,
+        "x1": 0.823336,
+        "y1": 0.821552
+      },
+      {
+        "page": 8,
+        "x0": 0.176278,
+        "y0": 0.821724,
+        "x1": 0.510463,
+        "y1": 0.835251
+      }
+    ],
+    "color": "mint",
+    "text": "newstest2013. We used beam search as described in the previous section, but no\ncheckpoint averaging. We present these results in T",
+    "note": "",
+    "blockId": "blk_p8_10",
+    "createdAt": "2026-12-27T08:20:15.841Z",
+    "updatedAt": "2026-12-27T08:20:15.841Z"
+  }
+]

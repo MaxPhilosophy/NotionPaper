@@ -1,0 +1,2106 @@
+/*
+ * icap-agent design system
+ * ────────────────────────
+ * Tailwind v4 provides tokens + utilities (no preflight: Obsidian owns the base layer,
+ * and output is unlayered so it can hold its own against theme CSS). Everything else is
+ * inherited from Obsidian's CSS variables, so community themes keep working.
+ *
+ * Two voices on one page:
+ *   learner — the note's own body text (no marks)
+ *   agent   — same column, slightly smaller, an ink rule set into the left gutter
+ */
+@import "tailwindcss/theme.css" prefix(tw);
+@import "tailwindcss/utilities.css" prefix(tw);
+@source "../";
+
+@theme inline {
+	--color-ink: var(--icap-ink);
+	--color-ink-soft: var(--icap-ink-soft);
+	--color-ink-faint: var(--icap-ink-faint);
+	--color-ink-wash: var(--icap-ink-wash);
+	--color-normal: var(--text-normal);
+	--color-muted: var(--text-muted);
+	--color-faint: var(--text-faint);
+	--color-paper: var(--background-primary);
+	--color-hairline: var(--background-modifier-border);
+	--font-ui: var(--font-interface);
+	--font-prose: var(--font-text);
+	--font-code: var(--font-monospace);
+	--text-label: 0.68rem;
+	--text-caption: 0.76rem;
+	--ease-ink: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* ───────────── tokens ───────────── */
+
+body {
+	/* Madder: a warm tutor's-pencil red-brown. Distinct from Obsidian's default violet accent,
+	   so the agent's marks never read as app chrome. */
+	--icap-ink: oklch(0.53 0.13 38);
+	--icap-ink-soft: color-mix(in oklab, var(--icap-ink) 62%, transparent);
+	--icap-ink-faint: color-mix(in oklab, var(--icap-ink) 24%, transparent);
+	--icap-ink-wash: color-mix(in oklab, var(--icap-ink) 7%, transparent);
+	--icap-rule: 1.5px;
+	--icap-gutter: 1.05rem;
+	--icap-voice: 0.95em;
+}
+.theme-dark {
+	--icap-ink: oklch(0.75 0.1 48);
+	--icap-ink-wash: color-mix(in oklab, var(--icap-ink) 9%, transparent);
+}
+/* "ICAP style" off: the vault's own look. The ink is the theme accent, and kept callouts are the
+   theme's own (every rule below that restyles them is scoped to body:not(.icap-style-theme)). */
+body.icap-style-theme {
+	--icap-ink: var(--text-accent);
+}
+@media (max-width: 640px) {
+	body {
+		--icap-gutter: 0.6rem;
+	}
+}
+
+/* ───────────── shared atoms ───────────── */
+
+/* The ink rule is drawn and retracted by animating this (see src/ui/motion.ts). Registered so it
+   interpolates as a number; inherited so the ::before rule picks it up from its element. */
+@property --icap-rule-scale {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 1;
+}
+
+.icap-voice {
+	@apply tw:relative;
+	--icap-rule-scale: 1;
+}
+.icap-voice::before {
+	content: "";
+	position: absolute;
+	left: calc(-1 * var(--icap-gutter));
+	top: 0.3em;
+	bottom: 0.3em;
+	width: var(--icap-rule);
+	border-radius: 1px;
+	background: var(--icap-ink-soft);
+	transform: scaleY(var(--icap-rule-scale));
+	transform-origin: top;
+}
+
+/* Frames: the only boxes whose height animates. They contain their children's margins so the
+   measured height is the rendered height. */
+.icap-frame,
+.icap-frame > * {
+	display: flow-root;
+}
+/* While a frame's height moves it clips, but the gutter (ink rule, verdict glyphs) still shows. */
+.icap-clipping {
+	clip-path: inset(-0.6em -1.5em 0 -4.5em);
+}
+/* A frame about to open: shut until its first height change animates it. */
+.icap-shut {
+	height: 0;
+}
+/* Waiting for its entrance; the entrance's last frame (inline) holds it visible, then this goes. */
+.icap-unseen {
+	opacity: 0;
+}
+/* A text area that takes a setting row's full width. */
+.icap-full-width {
+	width: 100%;
+}
+/* Waiting is the ink being drawn: a short stroke travels down a faint rule. */
+.icap-voice.is-drawing::before {
+	background: var(--icap-ink-faint);
+}
+.icap-voice.is-drawing::after {
+	content: "";
+	position: absolute;
+	left: calc(-1 * var(--icap-gutter));
+	top: 0.3em;
+	width: var(--icap-rule);
+	height: 1.4em;
+	border-radius: 1px;
+	background: var(--icap-ink);
+	animation: icap-draw 1.5s var(--tw-ease-ink, ease-in-out) infinite;
+}
+@keyframes icap-draw {
+	0% {
+		transform: translateY(-0.2em) scaleY(0.2);
+		opacity: 0;
+		transform-origin: top;
+	}
+	25% {
+		opacity: 1;
+	}
+	100% {
+		transform: translateY(calc(var(--icap-draw-span, 2.6em))) scaleY(1);
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.icap-voice.is-drawing::after {
+		display: none;
+	}
+	.icap-voice.is-drawing::before {
+		background: repeating-linear-gradient(to bottom, var(--icap-ink-soft) 0 4px, transparent 4px 8px);
+	}
+}
+
+.icap-label {
+	@apply tw:flex tw:flex-wrap tw:items-baseline tw:gap-x-2 tw:font-ui tw:text-faint;
+	font-size: var(--tw-text-label, 0.68rem);
+	letter-spacing: 0.09em;
+	text-transform: uppercase;
+	line-height: 1.5;
+	margin: 0 0 0.3em;
+}
+.icap-label-kind {
+	@apply tw:font-semibold tw:text-ink;
+}
+.icap-label-term {
+	@apply tw:font-prose tw:text-muted;
+	font-size: 0.86rem;
+	letter-spacing: 0;
+	text-transform: none;
+	font-style: italic;
+	overflow-wrap: anywhere;
+}
+.icap-sublabel {
+	@apply tw:font-ui tw:text-ink;
+	font-size: var(--tw-text-label, 0.68rem);
+	letter-spacing: 0.09em;
+	text-transform: uppercase;
+	margin: 0.9em 0 0.2em;
+}
+
+.icap-md {
+	white-space: normal;
+}
+.icap-md > :first-child {
+	margin-top: 0;
+}
+.icap-md > :last-child {
+	margin-bottom: 0;
+}
+.icap-md p {
+	margin-block: 0.45em;
+}
+.icap-md pre {
+	margin-block: 0.6em;
+}
+.icap-md table {
+	font-size: 0.95em;
+	margin-block: 0.5em;
+}
+
+/* Button reset — doubled class to outrank `.markdown-rendered button` and theme rules. */
+.icap-link.icap-link,
+.icap-icon-btn.icap-icon-btn,
+.icap-fold-row.icap-fold-row,
+.icap-diff-gap.icap-diff-gap,
+.icap-label-btn.icap-label-btn,
+.icap-row-title.icap-row-title,
+.icap-mark.icap-mark,
+.icap-selmark button {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+	font: inherit;
+	color: inherit;
+}
+.icap-link.icap-link {
+	@apply tw:inline-flex tw:items-center tw:gap-1 tw:text-muted;
+	text-decoration: underline;
+	text-decoration-color: var(--icap-ink-faint);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+	transition:
+		color 120ms ease,
+		text-decoration-color 120ms ease;
+}
+.icap-link.icap-link:hover {
+	@apply tw:text-normal;
+	text-decoration-color: var(--icap-ink);
+}
+.icap-link.icap-link.icap-primary {
+	@apply tw:font-semibold tw:text-ink;
+	text-decoration-color: var(--icap-ink-soft);
+}
+.icap-link.icap-link.is-quiet {
+	@apply tw:text-faint;
+	text-decoration-color: transparent;
+}
+.icap-link.icap-link.is-quiet:hover {
+	@apply tw:text-muted;
+	text-decoration-color: var(--icap-ink-faint);
+}
+.icap-link.icap-link:disabled {
+	opacity: 0.38;
+	cursor: default;
+	text-decoration-color: transparent;
+}
+:is(.icap-link, .icap-icon-btn, .icap-label-btn, .icap-fold-row, .icap-diff-gap, .icap-row-title, .icap-mark, .icap-selmark button):focus-visible {
+	outline: 2px solid var(--icap-ink-soft);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+.icap-actions {
+	@apply tw:flex tw:flex-wrap tw:items-baseline tw:font-ui tw:text-muted;
+	gap: 0.15em 0.85em;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin-top: 0.6em;
+	line-height: 1.6;
+}
+.icap-dot {
+	@apply tw:text-faint;
+	margin-inline: -0.35em;
+}
+.icap-caption {
+	@apply tw:font-ui tw:text-faint;
+	font-size: var(--tw-text-caption, 0.76rem);
+}
+.icap-pending {
+	@apply tw:text-faint;
+	font-style: italic;
+	margin: 0.15em 0;
+}
+/* What the learner's own extensions threw while a run waits: quiet, but readable enough to report. */
+.icap-ext-errors {
+	@apply tw:font-ui tw:text-caption tw:text-muted;
+	margin: 0.2em 0 0.4em;
+}
+.icap-ext-errors p {
+	margin: 0;
+}
+.icap-ext-errors ul {
+	margin: 0.15em 0 0;
+	padding-left: 1.2em;
+}
+.icap-ext-errors li {
+	@apply tw:font-code;
+	overflow-wrap: anywhere;
+}
+.icap-error {
+	@apply tw:font-ui;
+	color: var(--text-error);
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin: 0.4em 0 0;
+}
+.icap-hint {
+	@apply tw:font-code tw:text-faint;
+	font-size: 0.72rem;
+}
+
+/* Shortcuts as keycaps (Keys.svelte): Obsidian's <kbd> look (code background, small radius), sized to the
+   line they sit in. ⌘ and ↵ are Lucide icons, "Ctrl" is text. */
+.icap-keys {
+	display: inline-flex;
+	gap: 0.2em;
+	vertical-align: middle;
+	margin-inline: 0.15em;
+}
+.icap-keys:first-child {
+	margin-inline-start: 0;
+}
+.icap-keys:last-child {
+	margin-inline-end: 0;
+}
+.icap-keys kbd {
+	@apply tw:font-ui;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 1.6em;
+	height: 1.6em;
+	padding: 0 0.35em;
+	border-radius: var(--code-radius, 4px);
+	background: var(--code-background);
+	box-shadow: inset 0 -1px 0 var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: 0.9em;
+	line-height: 1;
+}
+.icap-keys svg {
+	width: 1em;
+	height: 1em;
+	stroke-width: 2.25;
+}
+.icap-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* ───────────── Explanation: the gloss ───────────── */
+
+.icap-term {
+	text-decoration: underline dotted var(--icap-ink);
+	text-decoration-thickness: 1.5px;
+	text-underline-offset: 4px;
+	background: var(--icap-ink-wash);
+	border-radius: 2px;
+}
+
+/* Live Preview paints-contains widgets; the ink rule lives in the gutter, so let it out. Without
+   containment a callout's margins would escape the widget, where CodeMirror's height map does not
+   count them: every line below would sit lower than CodeMirror thinks (line numbers off, clicks
+   landing a line above). flow-root keeps the margins inside and still paints outside. */
+.markdown-source-view.mod-cm6 .cm-content > .icap-gloss-host,
+.markdown-source-view.mod-cm6 .cm-content > .cm-embed-block:has(.icap-ask-host),
+.icap-gloss-host,
+.cm-embed-block:has(.icap-ask-host),
+body:not(.icap-style-theme) .cm-embed-block.cm-callout:has(.callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"])) {
+	display: flow-root !important;
+	contain: none !important;
+	overflow: visible !important;
+}
+.icap-gloss-host {
+	white-space: normal;
+	cursor: auto;
+	caret-color: auto;
+}
+.icap-gloss-pad {
+	padding: 0.65em 0 0.85em;
+}
+.icap-gloss {
+	font-size: var(--icap-voice);
+	line-height: var(--line-height-normal);
+	color: var(--text-normal);
+	outline: none;
+}
+.icap-gloss.is-collapsed .icap-label {
+	margin-bottom: 0;
+}
+.icap-label-btn.icap-label-btn {
+	@apply tw:inline-flex tw:items-baseline tw:gap-2;
+	text-transform: inherit;
+	letter-spacing: inherit;
+}
+.icap-label-btn.icap-label-btn:hover .icap-label-term {
+	@apply tw:text-normal;
+}
+.icap-gloss-part.is-follow {
+	border-top: 1px solid var(--icap-ink-faint);
+	margin-top: 0.8em;
+}
+.icap-gloss-part.is-follow .icap-sublabel {
+	margin-top: 0.55em;
+}
+.icap-sources {
+	@apply tw:font-ui tw:text-faint;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin: 0.6em 0 0;
+}
+.icap-sources p {
+	margin: 0;
+}
+/* The links stay as quiet as the line: its colour, an underline to say they are links. */
+.icap-sources a.internal-link,
+.icap-sources a.external-link {
+	color: inherit;
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.icap-compare {
+	@apply tw:flex tw:flex-wrap tw:items-baseline tw:gap-2;
+	flex: 1 1 100%;
+}
+.icap-compare label {
+	@apply tw:text-ink tw:font-semibold;
+}
+.icap-compare input.icap-compare-input,
+.icap-compare input {
+	all: unset;
+	@apply tw:font-prose tw:text-normal;
+	flex: 1 1 12em;
+	min-width: 8em;
+	font-size: 0.95rem;
+	border-bottom: 1px solid var(--icap-ink-soft);
+	padding: 0.05em 0.1em;
+	caret-color: var(--icap-ink);
+}
+.icap-compare input::placeholder {
+	@apply tw:text-faint;
+	font-style: italic;
+}
+
+
+/* ───────────── Interactive Block ───────────── */
+
+/* Live Preview wraps processors in an embed block; make it part of the page, not a widget. */
+.cm-embed-block.cm-preview-code-block:has(> .block-language-icap-ask),
+.cm-embed-block.cm-preview-code-block:has(> .block-language-icpa-ask),
+.cm-embed-block:has(.icap-ask-host) {
+	box-shadow: none !important;
+	background: transparent !important;
+	border-radius: 0;
+	cursor: auto;
+}
+.cm-embed-block:has(.icap-ask-host) .edit-block-button {
+	opacity: 0;
+}
+.cm-embed-block:has(.icap-ask-host):hover .edit-block-button {
+	opacity: 0.45;
+}
+/* A touch screen has no hover: Obsidian's own edit button stays findable. */
+.is-mobile .cm-embed-block:has(.icap-ask-host) .edit-block-button {
+	opacity: 0.45;
+}
+.block-language-icap-ask,
+.block-language-icpa-ask {
+	white-space: normal;
+}
+
+.icap-ask {
+	margin: 0.35em 0 0.6em;
+	line-height: var(--line-height-normal);
+	color: var(--text-normal);
+}
+.icap-turn + .icap-turn {
+	margin-top: 1.1em;
+}
+.icap-question {
+	font-size: var(--icap-voice);
+	margin: 0 0 0.45em;
+}
+.icap-question .icap-md strong {
+	color: var(--text-normal);
+}
+.icap-ref {
+	@apply tw:font-ui tw:text-faint;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin: 0 0 0.3em;
+}
+
+/* The learner's words: body text, no ink. */
+.icap-learner {
+	margin: 0.35em 0 0.55em;
+	font-size: 1em;
+}
+.icap-decision {
+	@apply tw:text-muted;
+	font-style: italic;
+}
+
+.icap-feedback {
+	font-size: var(--icap-voice);
+	margin: 0.5em 0 0.2em;
+}
+.icap-verdict {
+	position: absolute;
+	left: calc(-1 * var(--icap-gutter) - 1.35em);
+	top: 0.05em;
+	width: 1.1em;
+	text-align: center;
+	color: var(--icap-ink);
+	font-weight: 700;
+	font-family: var(--font-interface);
+}
+.icap-verdict-word {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+}
+.icap-feedback[data-verdict="holds"]::before {
+	background: var(--icap-ink-faint);
+}
+@media (max-width: 640px) {
+	.icap-verdict {
+		position: static;
+		display: inline;
+		margin-right: 0.35em;
+	}
+}
+
+.icap-summary {
+	font-size: var(--icap-voice);
+	margin: 1em 0 0.2em;
+	min-height: 1.6em;
+	--icap-draw-span: 1.4em;
+}
+.icap-summary.is-final::before {
+	width: calc(var(--icap-rule) + 1.5px);
+	background: var(--icap-ink);
+}
+
+/* Writing line: lined paper for your own words. */
+.icap-writing {
+	margin: 0.3em 0 0.4em;
+}
+.icap-writing textarea.icap-writing-ta,
+.icap-writing textarea {
+	all: unset;
+	box-sizing: border-box;
+	display: block;
+	width: 100%;
+	min-height: calc(2 * var(--line-height-normal) * 1em);
+	font-family: var(--font-text);
+	font-size: 1em;
+	line-height: var(--line-height-normal);
+	color: var(--text-normal);
+	caret-color: var(--icap-ink);
+	white-space: pre-wrap;
+	overflow: hidden;
+	resize: none;
+	padding: 0 0 2px;
+	background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--icap-ink-faint) calc(100% - 1px));
+	background-size: 100% calc(var(--line-height-normal) * 1em);
+	background-attachment: local;
+	transition: background-image 150ms ease;
+}
+.icap-writing textarea:focus {
+	--icap-ink-faint: color-mix(in oklab, var(--icap-ink) 38%, transparent);
+}
+.icap-writing textarea::placeholder,
+.icap-writing-hint {
+	@apply tw:text-faint;
+	font-style: italic;
+}
+/* A hint with math, rendered: stacked under the textarea in one grid cell, so the field is as tall
+   as the longer of the two and clicks go to the textarea. */
+.icap-writing-field {
+	display: grid;
+}
+.icap-writing-field > * {
+	grid-area: 1 / 1;
+}
+.icap-writing-hint {
+	pointer-events: none;
+	line-height: var(--line-height-normal);
+}
+.icap-writing-hint .icap-md p {
+	margin-block: 0;
+}
+.icap-writing-foot {
+	@apply tw:flex tw:items-baseline tw:justify-end tw:gap-3 tw:font-ui;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin-top: 0.35em;
+}
+.icap-writing:not(:focus-within) .icap-hint {
+	visibility: hidden;
+}
+
+/* [[ link suggestions under a writing line: quiet, like a margin index. */
+.icap-writing {
+	position: relative;
+}
+.icap-link-suggest {
+	@apply tw:font-ui;
+	list-style: none;
+	margin: 0.2em 0 0;
+	padding: 0.25em 0;
+	padding-inline-start: 0;
+	margin-inline-start: 0;
+	max-width: 40em;
+	border-left: 2px solid var(--icap-ink-faint);
+	font-size: var(--font-ui-small);
+}
+.icap-link-suggest li {
+	margin: 0;
+	padding: 0;
+}
+.icap-link-suggest button {
+	all: unset;
+	box-sizing: border-box;
+	display: flex;
+	align-items: baseline;
+	gap: 0.6em;
+	width: 100%;
+	padding: 0.15em 0.7em;
+	cursor: pointer;
+	color: var(--text-muted);
+}
+.icap-link-suggest button.is-active {
+	color: var(--text-normal);
+	background: color-mix(in oklab, var(--icap-ink) 10%, transparent);
+}
+/* The name is what is chosen: it keeps its width; the path / description gives way. */
+.icap-link-name {
+	flex: 0 0 auto;
+	max-width: 65%;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.icap-link-path {
+	@apply tw:text-faint;
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 0.92em;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* Where a command comes from (skill · prompt · extension · ICAP): a small-caps word, not a chip. */
+.icap-suggest-badge {
+	@apply tw:text-faint;
+	flex: none;
+	font-size: 0.8em;
+	font-variant: all-small-caps;
+	letter-spacing: 0.04em;
+}
+.icap-suggest-note {
+	@apply tw:font-ui tw:text-faint;
+	margin: 0.15em 0 0;
+	padding-inline-start: calc(0.7em + 2px);
+	font-size: var(--font-ui-smaller);
+}
+/* A runtime command's answer (/model, /thinking, /compact): a quiet line, not a reply. */
+.icap-control-note {
+	@apply tw:font-ui tw:text-muted;
+	margin: 0.1em 0 0.4em;
+	font-size: var(--font-ui-small);
+}
+/* A request block's own model / thinking, at the end of its label. */
+.icap-label-meta {
+	margin-inline-start: auto;
+	letter-spacing: 0.02em;
+	text-transform: none;
+	font-size: 0.74rem;
+}
+
+/* Choices: lettered, marked like paper. */
+.icap-choices {
+	@apply tw:grid;
+	gap: 0.1em;
+	margin: 0.35em 0 0.45em;
+}
+.icap-choice {
+	@apply tw:grid tw:items-baseline;
+	grid-template-columns: 2em 1fr;
+	padding: 0.18em 0.4em 0.18em 0;
+	margin-left: -0.15em;
+	border-radius: 4px;
+	cursor: pointer;
+	transition: background-color 100ms ease;
+}
+.icap-choices:not(.is-locked) .icap-choice:hover {
+	background: var(--icap-ink-wash);
+}
+.is-locked .icap-choice {
+	cursor: default;
+}
+/* Keyboard focus on an option: a wash and an ink caret in the letter column, not a box. */
+.icap-choice:focus-visible {
+	outline: none;
+	background: var(--icap-ink-wash);
+	box-shadow: inset 2px 0 0 var(--icap-ink);
+}
+/* …but not when the focus came by itself, before the learner touched the keyboard (Choices.svelte). */
+.icap-choices.is-quiet .icap-choice:focus-visible:not(:hover) {
+	background: none;
+	box-shadow: none;
+}
+.icap-choice-mark {
+	@apply tw:relative tw:inline-grid tw:place-items-center tw:font-ui tw:text-muted;
+	width: 1.45em;
+	height: 1.45em;
+	font-size: 0.86em;
+	justify-self: center;
+}
+.icap-choice.is-on .icap-choice-mark {
+	@apply tw:text-ink tw:font-semibold;
+}
+/* A hand-drawn ring (or box + tick) around the chosen letter, stroked on by Motion. */
+.icap-ink-svg {
+	position: absolute;
+	inset: -0.32em -0.42em;
+	width: calc(100% + 0.84em);
+	height: calc(100% + 0.64em);
+	overflow: visible;
+	pointer-events: none;
+}
+.icap-ink-svg path {
+	fill: none;
+	stroke: var(--icap-ink);
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.icap-ink-svg .is-tick {
+	stroke-width: 2.1;
+}
+.icap-choices:not(.is-multi) .icap-ink-svg {
+	transform: rotate(-8deg);
+}
+.icap-choice-letter {
+	position: relative;
+}
+.icap-choice-label > p,
+.icap-choice-label p {
+	margin: 0;
+}
+
+.icap-confirm {
+	@apply tw:flex tw:flex-wrap tw:items-baseline tw:gap-x-3 tw:font-ui;
+	font-size: 0.86rem;
+	margin: 0.3em 0 0.4em;
+}
+
+.icap-review-title {
+	@apply tw:font-ui tw:text-faint;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin: 0 0 0.2em;
+}
+/* Folded: a finished round, a decided change or a long file list, on one line. */
+.icap-fold-row.icap-fold-row {
+	@apply tw:flex tw:items-baseline tw:gap-2 tw:font-ui tw:text-faint;
+	width: 100%;
+	min-width: 0;
+	font-size: var(--tw-text-caption, 0.76rem);
+	line-height: 1.5;
+	margin: 0.15em 0;
+	transition: color 120ms ease;
+}
+.icap-fold-chevron {
+	flex: none;
+	align-self: center;
+	width: 0.9em;
+	height: 0.9em;
+	color: var(--icap-ink-soft);
+	transition: transform 160ms ease;
+}
+.icap-fold-row.icap-fold-row[aria-expanded="true"] .icap-fold-chevron {
+	transform: rotate(90deg);
+}
+.icap-fold-row.icap-fold-row:hover {
+	@apply tw:text-muted;
+}
+.icap-fold-kind {
+	flex: none;
+	font-size: 0.64rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--icap-ink);
+}
+.icap-fold-text {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.icap-fold-meta {
+	flex: none;
+	margin-inline-start: auto;
+	padding-inline-start: 0.5em;
+}
+/* An earlier round opened again sits under its line, a step in. */
+.icap-round.is-reopened {
+	padding-inline-start: 0.8em;
+	margin-bottom: 0.4em;
+}
+.icap-ask.is-collapsed .icap-label {
+	margin-bottom: 0;
+}
+.icap-files-sum.icap-files-sum {
+	margin-top: 0.4em;
+}
+
+.icap-diff {
+	@apply tw:font-code;
+	font-size: 0.8rem;
+	line-height: 1.55;
+	margin: 0.4em 0;
+	overflow-wrap: anywhere;
+}
+.icap-diff > div {
+	white-space: pre-wrap;
+	padding: 0 0.5em 0 1.6em;
+	text-indent: -1.1em;
+}
+.icap-diff span {
+	display: inline-block;
+	width: 1.1em;
+	text-indent: 0;
+}
+.icap-diff-del {
+	@apply tw:text-faint;
+	text-decoration: line-through;
+	text-decoration-color: var(--icap-ink-faint);
+}
+.icap-diff-add {
+	background: var(--icap-ink-wash);
+}
+/* Unchanged context around a change. */
+.icap-diff-same {
+	@apply tw:text-faint;
+}
+.icap-diff-gap.icap-diff-gap {
+	@apply tw:font-ui tw:text-faint;
+	display: block;
+	padding: 0.1em 0 0.1em 1.6em;
+	font-size: var(--tw-text-caption, 0.76rem);
+}
+.icap-diff-gap.icap-diff-gap:hover {
+	@apply tw:text-muted;
+}
+.icap-diff-add span {
+	color: var(--icap-ink);
+}
+/* Decided: an applied change is simply the note now; a declined one recedes. */
+.icap-diff.is-applied .icap-diff-del {
+	display: none;
+}
+.icap-diff.is-applied .icap-diff-add {
+	background: none;
+}
+.icap-diff.is-declined .icap-diff-add {
+	opacity: 0.45;
+}
+
+.icap-veil-toggle.icap-veil-toggle {
+	margin-left: auto;
+	letter-spacing: 0.02em;
+	text-transform: none;
+	font-size: 0.74rem;
+}
+/* In Live Preview, Obsidian's </> edit-block button sits in the block's top-right corner: keep the
+   toggle clear of it instead of underneath it. */
+.cm-embed-block .icap-veil-toggle.icap-veil-toggle {
+	margin-right: 40px;
+}
+.icap-ask.is-orphan .icap-caption {
+	margin: 0;
+}
+
+/* The recall veil: everything but the block goes soft. */
+.icap-veiled :is(.cm-content > *, .markdown-preview-sizer > *):not(.icap-unveiled),
+.icap-veiled :is(.inline-title, .metadata-container, .mod-header, .embedded-backlinks) {
+	filter: blur(5px) saturate(0.4);
+	opacity: 0.42;
+	transition:
+		filter 280ms ease,
+		opacity 280ms ease;
+	user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.icap-veiled :is(.cm-content > *, .markdown-preview-sizer > *):not(.icap-unveiled) {
+		transition: none;
+	}
+}
+
+/* ───────────── Kept content: native callouts in the same voice (ICAP style only) ───────────── */
+
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) {
+	--callout-color: 168, 84, 54;
+	--callout-padding: 0;
+	position: relative;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	padding: 0;
+	margin: 0.25em 0 1em;
+	mix-blend-mode: normal;
+	font-size: var(--icap-voice);
+	overflow: visible;
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"])::before {
+	transform: scaleY(var(--icap-rule-scale, 1));
+	transform-origin: top;
+	content: "";
+	position: absolute;
+	left: calc(-1 * var(--icap-gutter));
+	top: 0.3em;
+	bottom: 0.3em;
+	width: var(--icap-rule);
+	border-radius: 1px;
+	background: var(--icap-ink-soft);
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) .callout-title {
+	@apply tw:font-ui tw:items-baseline tw:gap-2;
+	padding: 0;
+	font-size: var(--tw-text-label, 0.68rem);
+	letter-spacing: 0.09em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	font-weight: 400;
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) .callout-icon {
+	display: none;
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) .callout-title::before {
+	color: var(--icap-ink);
+	font-weight: 600;
+}
+body:not(.icap-style-theme) .callout[data-callout="gloss"] .callout-title::before {
+	content: "gloss";
+}
+body:not(.icap-style-theme) .callout[data-callout="feedback"] .callout-title::before {
+	content: "feedback";
+}
+body:not(.icap-style-theme) .callout[data-callout="practice"] .callout-title::before {
+	content: "practice";
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) .callout-title-inner {
+	@apply tw:font-prose tw:text-muted;
+	font-size: 0.86rem;
+	letter-spacing: 0;
+	text-transform: none;
+	font-style: italic;
+	font-weight: 400;
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) .callout-content {
+	padding: 0;
+	margin-top: 0.3em;
+	background: transparent;
+}
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"]) .callout-content > :first-child {
+	margin-top: 0;
+}
+
+/* ───────────── Selection mark ───────────── */
+
+.icap-selmark {
+	position: absolute;
+	z-index: 30;
+	display: none;
+	align-items: baseline;
+	gap: 0.45em;
+	padding: 2px 9px 3px 8px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	box-shadow: var(--shadow-s);
+	font-family: var(--font-interface);
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.icap-selmark.is-shown {
+	display: inline-flex;
+}
+.icap-selmark::before {
+	content: "";
+	align-self: center;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--icap-ink);
+}
+.icap-selmark button {
+	text-decoration: underline;
+	text-decoration-color: transparent;
+	text-underline-offset: 3px;
+}
+.icap-selmark button:hover {
+	color: var(--icap-ink);
+	text-decoration-color: var(--icap-ink-soft);
+}
+.icap-selmark-sep {
+	color: var(--text-faint);
+}
+/* Docked on a phone or tablet: centred above the mobile toolbar, with room for a finger. */
+.icap-selmark.is-docked {
+	position: fixed;
+	left: 50%;
+	translate: -50% 0;
+	gap: 0.6em;
+	padding: 4px 14px 4px 12px;
+	border-radius: 999px;
+	font-size: 14px;
+	line-height: 1;
+	align-items: center;
+}
+.icap-selmark.is-docked button {
+	min-height: 36px;
+	padding: 0 6px;
+}
+
+/* ───────────── Activity: mark + ledger ───────────── */
+
+.icap-statusbar {
+	padding: 0 2px;
+}
+.icap-mark.icap-mark {
+	@apply tw:inline-flex tw:items-center tw:gap-1.5;
+	padding: 0 4px;
+	height: 100%;
+	color: var(--text-muted);
+	font-size: var(--status-bar-font-size, 12px);
+	border-radius: 4px;
+}
+.icap-mark.icap-mark:hover {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+.icap-mark-glyph {
+	position: relative;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	border: 1.25px solid var(--text-faint);
+	flex: none;
+}
+.icap-mark[data-state="working"] .icap-mark-glyph {
+	border-color: var(--icap-ink-faint);
+	border-top-color: var(--icap-ink);
+	animation: icap-spin 1.4s linear infinite;
+}
+.icap-mark[data-state="waiting"] .icap-mark-glyph {
+	border-color: var(--icap-ink);
+	background: var(--icap-ink);
+}
+.icap-mark[data-state="waiting"] {
+	color: var(--icap-ink);
+}
+.icap-mark[data-state="completed"] .icap-mark-glyph {
+	border-color: var(--icap-ink);
+}
+.icap-mark[data-state="failed"] .icap-mark-glyph {
+	border-color: var(--text-error);
+	background: var(--text-error);
+}
+.icap-mark-label {
+	display: inline-block;
+}
+@keyframes icap-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.icap-mark-glyph {
+		animation: none !important;
+	}
+}
+
+.icap-ledger {
+	position: fixed;
+	right: 12px;
+	bottom: calc(var(--status-bar-height, 26px) + 12px);
+	z-index: var(--layer-popover, 30);
+	width: min(390px, calc(100vw - 24px));
+	max-height: min(62vh, 560px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	box-shadow: var(--shadow-l);
+	padding: 10px 14px 12px;
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small, 13px);
+	color: var(--text-normal);
+	outline: none;
+	transform-origin: 100% 100%;
+}
+.icap-ledger-head {
+	@apply tw:flex tw:items-center tw:gap-3;
+	margin-bottom: 4px;
+}
+.icap-ledger-head h2 {
+	margin: 0;
+	margin-right: auto;
+	font-size: 0.7rem;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--icap-ink);
+}
+.icap-ledger-head .icap-link {
+	font-size: 0.74rem;
+}
+.icap-icon-btn.icap-icon-btn {
+	@apply tw:inline-grid tw:place-items-center tw:text-faint;
+	width: 22px;
+	height: 22px;
+	border-radius: 4px;
+}
+.icap-icon-btn.icap-icon-btn:hover {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+.icap-ledger-empty {
+	color: var(--text-muted);
+	line-height: 1.5;
+	margin: 6px 0 2px;
+}
+.icap-ledger-group h3 {
+	margin: 12px 0 2px;
+	font-size: 0.66rem;
+	font-weight: 500;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+}
+.icap-ledger-group ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.icap-row {
+	display: grid;
+	grid-template-columns: 14px 1fr auto;
+	gap: 0 8px;
+	padding: 6px 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+.icap-ledger-group li:first-child {
+	border-top: 0;
+}
+.icap-row-glyph {
+	position: relative;
+	width: 7px;
+	height: 7px;
+	margin-top: 6px;
+	border-radius: 50%;
+	border: 1.25px solid var(--text-faint);
+	justify-self: center;
+}
+.icap-row[data-status="processing"] .icap-row-glyph {
+	border-color: var(--icap-ink-faint);
+	border-top-color: var(--icap-ink);
+	animation: icap-spin 1.4s linear infinite;
+}
+.icap-row[data-status="waiting"] .icap-row-glyph {
+	background: var(--icap-ink);
+	border-color: var(--icap-ink);
+}
+.icap-row-check {
+	width: 11px;
+	height: 11px;
+	margin-top: 4px;
+	margin-left: -2px;
+	overflow: visible;
+}
+.icap-row-check path {
+	fill: none;
+	stroke: var(--text-muted);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.icap-row[data-status="failed"] .icap-row-glyph {
+	background: var(--text-error);
+	border-color: var(--text-error);
+}
+.icap-row[data-status="cancelled"] .icap-row-glyph {
+	border-style: dashed;
+}
+.icap-row-main {
+	min-width: 0;
+}
+.icap-row-line {
+	display: flex;
+	align-items: baseline;
+	min-width: 0;
+	margin: 0;
+	line-height: 1.45;
+}
+.icap-row-line > .icap-row-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.icap-row-title.icap-row-title {
+	color: var(--text-normal);
+}
+button.icap-row-title.icap-row-title:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--icap-ink-soft);
+	text-underline-offset: 3px;
+}
+.icap-row[data-status="cancelled"] .icap-row-title,
+.icap-row[data-status="completed"] .icap-row-title {
+	color: var(--text-muted);
+}
+.icap-row-meta {
+	@apply tw:flex tw:items-baseline;
+	min-width: 0;
+	white-space: nowrap;
+	gap: 0 0.7em;
+	margin: 1px 0 0;
+	font-size: 0.74rem;
+	color: var(--text-faint);
+}
+.icap-row-meta .icap-link.icap-link {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-faint);
+}
+.icap-row-kind {
+	flex: none;
+	margin-inline-end: 0.5em;
+	font-size: 0.64rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+}
+.icap-row-num,
+.icap-row-time {
+	font-variant-numeric: tabular-nums;
+}
+.icap-row-time {
+	font-size: 0.72rem;
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+.icap-live-cue {
+	font-variant-numeric: tabular-nums;
+}
+.icap-row-live {
+	color: var(--icap-ink);
+	font-variant-numeric: tabular-nums;
+}
+.icap-row-steps-toggle.icap-row-steps-toggle,
+.icap-row-copy.icap-row-copy {
+	all: unset;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	cursor: pointer;
+	color: var(--text-faint);
+}
+.icap-row-steps-toggle:hover,
+.icap-row-steps-toggle[aria-expanded="true"],
+.icap-row-copy:hover {
+	color: var(--text-muted);
+}
+.icap-row-steps-toggle:focus-visible,
+.icap-row-copy:focus-visible {
+	outline: 1.5px solid var(--icap-ink-soft);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+/* An icon alone has no text to sit on the line's baseline with: centre it. */
+.icap-row-copy.icap-row-copy {
+	align-self: center;
+}
+/* The agent's steps: tool, what it was given, how long it took. */
+.icap-row-steps {
+	list-style: none;
+	margin: 4px 0 2px !important;
+	padding: 0 !important;
+	max-height: 14em;
+	overflow-y: auto;
+	font-size: 0.72rem;
+	color: var(--text-faint);
+}
+/* What a bug report is made of can be selected: Obsidian's interface text cannot, unless a rule says so. */
+.icap-row-steps,
+.icap-row-error,
+.icap-activity-error {
+	user-select: text;
+}
+.icap-row-steps li {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 0.6em;
+	align-items: baseline;
+	margin: 0;
+	line-height: 1.6;
+}
+.icap-step-tool {
+	@apply tw:font-code;
+	color: var(--text-muted);
+}
+.icap-row-steps li.is-error .icap-step-tool {
+	color: var(--text-error);
+}
+/* What the call returned: one faint line under it, red when it failed. */
+.icap-step-out {
+	grid-column: 1 / -1;
+	margin: -1px 0 3px;
+	padding-inline-start: 0.7em;
+	border-inline-start: 1px solid var(--background-modifier-border);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--font-monospace);
+	font-size: 0.66rem;
+	line-height: 1.5;
+	color: var(--text-faint);
+}
+/* A failure is read whole, with its lines. */
+.icap-row-steps li.is-error .icap-step-out {
+	color: var(--text-error);
+	border-color: color-mix(in oklab, var(--text-error) 40%, transparent);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.icap-step-detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.icap-ledger .icap-activity-strip {
+	margin: 6px 0 3px;
+}
+.icap-row-file {
+	display: inline-flex;
+	align-self: center;
+	color: var(--icap-ink);
+}
+.icap-row-status {
+	color: var(--icap-ink);
+}
+.icap-row[data-status="failed"] .icap-row-status {
+	color: var(--text-error);
+}
+.icap-row-error {
+	margin: 2px 0 0;
+	font-size: 0.74rem;
+	color: var(--text-error);
+	overflow-wrap: anywhere;
+}
+.icap-row-artifacts {
+	margin: 3px 0 0 !important;
+	font-size: 0.78rem;
+}
+.icap-row-artifacts li {
+	display: flex;
+	gap: 0.5em;
+	align-items: baseline;
+}
+.icap-artifact-kind {
+	font-size: 0.64rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--icap-ink);
+}
+.icap-row-actions {
+	@apply tw:flex tw:flex-col tw:items-end;
+	gap: 2px;
+	font-size: 0.76rem;
+	padding-top: 2px;
+}
+
+/* The learner's final version stands apart from the dialogue above it. */
+.icap-turn.is-final {
+  @apply tw:mt-6 tw:pt-4;
+  border-top: 1px dashed var(--icap-rule-soft, var(--background-modifier-border));
+}
+
+/* An explanation the learner stopped: the text simply ends, with a quiet note where it ends. */
+.icap-stopped {
+	@apply tw:font-ui tw:text-faint tw:flex tw:items-baseline tw:gap-2;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin: 0.1em 0 0;
+}
+
+/* Keyboard arrival in a gloss or block (via the "move into" command, Ledger, or Esc-return):
+   underline the label in ink instead of drawing a box around the passage. */
+.icap-gloss:focus,
+.icap-ask:focus {
+	outline: none;
+}
+.icap-gloss:focus-visible .icap-label-kind,
+.icap-ask:focus-visible .icap-label-kind {
+	text-decoration: underline 1.5px var(--icap-ink);
+	text-underline-offset: 4px;
+}
+
+/* ───────────── Guidance: completion, what changed, where to look ───────────── */
+
+/* The rule is pressed once when a passage is complete (motion.ts → seal). */
+@property --icap-press {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 0;
+}
+/* A second, wider stroke of full ink laid over the rule; invisible at rest, so every rule keeps
+   its own resting colour (faint for "holds", solid for a final summary). */
+.icap-voice:not(.is-drawing)::after,
+body:not(.icap-style-theme) .callout:is([data-callout="gloss"], [data-callout="feedback"], [data-callout="practice"])::after {
+	content: "";
+	position: absolute;
+	left: calc(-1 * var(--icap-gutter) - 0.75px);
+	top: 0.3em;
+	bottom: 0.3em;
+	width: calc(var(--icap-rule) + 1.5px);
+	border-radius: 1px;
+	background: var(--icap-ink);
+	opacity: var(--icap-press, 0);
+	transform: scaleY(var(--icap-rule-scale, 1));
+	transform-origin: top;
+	pointer-events: none;
+}
+
+/* The next step's underline is drawn under it (motion.ts → beckon). */
+@property --icap-underline {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 1;
+}
+.icap-link.icap-link.icap-primary {
+	position: relative;
+}
+.icap-link.icap-link.icap-primary.is-beckoning {
+	text-decoration-color: transparent;
+}
+.icap-link.icap-link.icap-primary.is-beckoning::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -2px;
+	height: 1.5px;
+	border-radius: 1px;
+	background: var(--icap-ink);
+	transform: scaleX(var(--icap-underline));
+	transform-origin: left;
+	pointer-events: none;
+}
+
+/* What just changed in the note: a highlighter pass that fades (editor/fresh.ts). */
+body {
+	--icap-ink-highlight: color-mix(in oklab, var(--icap-ink) 18%, transparent);
+	--icap-ink-highlight-soft: color-mix(in oklab, var(--icap-ink) 9%, transparent);
+}
+.icap-fresh {
+	border-radius: 2px;
+	animation: icap-fresh 3.2s ease-out forwards;
+}
+.icap-fresh-block .callout {
+	animation: icap-fresh-block 3.2s ease-out forwards;
+}
+@keyframes icap-fresh {
+	0%,
+	35% {
+		background-color: var(--icap-ink-highlight);
+	}
+	100% {
+		background-color: transparent;
+	}
+}
+@keyframes icap-fresh-block {
+	0%,
+	35% {
+		background-color: var(--icap-ink-highlight-soft);
+		box-shadow: 0 0 0 0.4em var(--icap-ink-highlight-soft);
+	}
+	100% {
+		background-color: transparent;
+		box-shadow: 0 0 0 0.4em transparent;
+	}
+}
+
+/* Edge cue: a small note at the editor's edge pointing at what needs you (editor/cue.ts). */
+.icap-cue.icap-cue {
+	position: absolute;
+	left: 50%;
+	translate: -50% 0;
+	z-index: 20;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4em;
+	height: auto;
+	padding: 4px 12px 4px 10px;
+	border: 1px solid var(--icap-ink-faint);
+	border-radius: 999px;
+	background: var(--background-primary);
+	box-shadow: var(--shadow-s);
+	color: var(--icap-ink);
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small, 13px);
+	font-weight: 600;
+	cursor: pointer;
+}
+.icap-cue.is-down {
+	bottom: 18px;
+}
+.icap-cue.is-up {
+	top: 14px;
+}
+.icap-cue:hover {
+	border-color: var(--icap-ink-soft);
+}
+.icap-cue-arrow {
+	display: inline-flex;
+}
+.icap-cue-arrow svg {
+	width: 1em;
+	height: 1em;
+	stroke-width: 2.5;
+}
+/* A link whose label is a Lucide icon (the gloss's compare submit). */
+.icap-icon-link svg {
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.125em;
+}
+/* Icons inside a setting's name or description: a key that is set, a warning. */
+.icap-inline-icon {
+	display: inline-flex;
+	vertical-align: -0.125em;
+	margin-inline: 0.25em;
+}
+.icap-inline-icon svg {
+	width: 1em;
+	height: 1em;
+}
+.icap-inline-icon.is-ok {
+	color: var(--text-success);
+}
+.icap-inline-icon.is-warning {
+	color: var(--text-warning);
+	margin-inline-start: 0;
+}
+
+/* The official install command of the learner's own Pi (settings → Pi location): to read and copy, never run by the plugin. */
+.icap-install-command {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-top: var(--size-2-2);
+}
+.icap-install-command code {
+	user-select: all;
+	overflow-wrap: anywhere;
+}
+
+/* ── Login (settings → Model providers) ── */
+.icap-login .icap-login-search {
+	width: 100%;
+	margin-bottom: var(--size-4-2);
+}
+.icap-login .icap-login-list {
+	max-height: 55vh;
+	overflow-y: auto;
+}
+.icap-login .icap-login-list .setting-item {
+	padding: var(--size-4-2) 0;
+}
+.icap-login .setting-item-control input[type="text"],
+.icap-login .setting-item-control input[type="password"] {
+	width: min(20em, 100%);
+}
+.icap-login .icap-login-event {
+	margin: var(--size-4-3) 0;
+}
+.icap-login .icap-login-url {
+	display: block;
+	margin-top: var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	word-break: break-all;
+}
+.icap-login .icap-login-code {
+	font-family: var(--font-monospace);
+	font-size: 1.6em;
+	letter-spacing: 0.12em;
+	margin: var(--size-4-2) 0 var(--size-4-3);
+	user-select: all;
+}
+.icap-login .icap-login-input {
+	width: 100%;
+	margin-bottom: var(--size-4-2);
+}
+.icap-login .icap-login-options,
+.icap-login .icap-login-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+.icap-login .icap-login-status.mod-warning {
+	color: var(--text-error);
+}
+
+/* ── Interactive visuals (```icap-ui, genui/) ── */
+.icap-ui {
+	margin: var(--size-4-2) 0;
+}
+.icap-ui .icap-ui-frame {
+	display: block;
+	width: 100%;
+	height: 60px;
+	border: 0;
+	background: transparent;
+}
+.icap-ui .icap-ui-note {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.icap-ui .icap-ui-note.mod-warning {
+	color: var(--text-error);
+}
+
+/* ── This vault's conventions (AGENTS.md wizard) ── */
+.icap-rules .icap-rules-presets {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-3);
+}
+.icap-rules .icap-rules-preset {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	height: auto;
+	padding: var(--size-4-3);
+	text-align: left;
+	white-space: normal;
+}
+.icap-rules .icap-rules-preset-name {
+	font-weight: var(--font-semibold);
+}
+.icap-rules .icap-rules-preset-hint {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.icap-rules .icap-rules-subject {
+	width: 100%;
+	min-width: 260px;
+}
+.icap-rules .icap-rules-preview {
+	width: 100%;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+/* A touch screen: the quiet text links keep their look but get a finger-sized hit area. */
+.is-mobile .icap-link.icap-link {
+	padding-block: 0.6em;
+	margin-block: -0.6em;
+}
+.icap-notice-action {
+	margin-top: 0.6em;
+}
+
+/* What a task used (tokens, cache, price): a fact in the margin, never louder than the reply. */
+.icap-usage {
+	margin: 0.35em 0 0;
+	font-size: var(--font-smallest);
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ───────────── Activity: the icap-activity Bases view ─────────────
+   One ink. A row is a task note: a dot for its state, the request, a muted line of facts, and for
+   this device's tasks a strip of steps on the task's own time: read is a tint, a change is solid,
+   waiting on the learner is hatched. The step running now has a square leading edge and a shine. */
+
+.icap-activity-host {
+	overflow-y: auto;
+}
+.icap-activity {
+	max-width: 46rem;
+	padding: var(--size-4-3) var(--size-4-4) var(--size-4-8);
+	font-size: var(--font-ui-small);
+	/* Set here, not inherited: the dot is centred on the title's first line by it. */
+	line-height: 1.5;
+	color: var(--text-normal);
+}
+.icap-activity-num {
+	font-variant-numeric: tabular-nums;
+}
+.icap-activity-status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-3);
+	margin: 0 0 var(--size-4-3);
+	color: var(--text-muted);
+}
+.icap-activity-status .is-live,
+.icap-activity-status .is-you {
+	color: var(--icap-ink);
+}
+.icap-activity-status .is-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45em;
+}
+.icap-activity-pulse {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--icap-ink);
+	animation: icap-act-pulse 1.6s ease-in-out infinite;
+}
+@keyframes icap-act-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+.icap-activity-group {
+	margin: var(--size-4-5) 0 var(--size-4-1);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+	letter-spacing: 0.02em;
+}
+.icap-activity-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.icap-activity-row {
+	display: grid;
+	grid-template-columns: 0.9rem minmax(0, 1fr);
+	align-items: start;
+	padding: var(--size-4-2) 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+.icap-activity-row:first-child {
+	border-top: none;
+}
+
+/* The state, as a mark in the margin. */
+.icap-activity-dot {
+	width: 7px;
+	height: 7px;
+	/* Half a line (1.5em) less half the dot: on the middle of the title's first line. */
+	margin-top: calc(0.75em - 3.5px);
+	border-radius: 50%;
+	background: var(--text-faint);
+}
+[data-tone="live"] > .icap-activity-dot {
+	background: var(--icap-ink);
+	animation: icap-act-pulse 1.6s ease-in-out infinite;
+}
+[data-tone="you"] > .icap-activity-dot {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--icap-ink);
+}
+[data-tone="failed"] > .icap-activity-dot {
+	background: var(--text-error);
+}
+[data-tone="stopped"] > .icap-activity-dot,
+[data-tone="idle"] > .icap-activity-dot {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--text-faint);
+}
+
+.icap-activity-title {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+.icap-activity-title > a {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+	text-decoration: none;
+}
+.icap-activity-title > a:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--icap-ink-soft);
+}
+.icap-activity-phase {
+	flex: none;
+	color: var(--icap-ink);
+	font-size: var(--font-ui-smaller);
+}
+.icap-activity-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	margin-top: 2px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.icap-activity-meta > * + *::before {
+	content: "·";
+	margin: 0 0.5em;
+	color: var(--text-faint);
+}
+.icap-activity-model {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35em;
+}
+.icap-activity-mark {
+	width: 1.05em;
+	height: 1.05em;
+	flex: none;
+	color: var(--text-normal);
+}
+.icap-activity-meta a {
+	color: inherit;
+	text-decoration: none;
+}
+.icap-activity-meta a:hover {
+	color: var(--text-normal);
+}
+
+/* The strip: the task's time, left to right. The track itself is the time between calls (thinking). */
+.icap-activity-strip {
+	position: relative;
+	height: 14px;
+	margin: var(--size-4-2) 0 var(--size-2-1);
+	border-radius: 4px;
+	overflow: visible;
+	background: var(--icap-ink-wash);
+	transform-origin: left center;
+}
+.icap-activity-strip .icap-activity-span {
+	all: unset;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	min-width: 3px;
+	border-radius: 3px;
+	overflow: hidden;
+	cursor: default;
+	background: color-mix(in oklab, var(--icap-ink) 45%, transparent);
+}
+.icap-activity-strip .icap-activity-span[data-kind="write"] {
+	background: var(--icap-ink);
+}
+.icap-activity-strip .icap-activity-span[data-kind="ask"] {
+	background: repeating-linear-gradient(-45deg, var(--icap-ink-soft) 0 2px, transparent 2px 4px);
+}
+.icap-activity-strip .icap-activity-span:hover,
+.icap-activity-strip .icap-activity-span:focus-visible {
+	outline: 1.5px solid var(--icap-ink-soft);
+	outline-offset: 1px;
+}
+.icap-activity-strip .icap-activity-span.is-running {
+	border-radius: 3px 0 0 3px;
+}
+.icap-activity-strip .icap-activity-span.is-running::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--background-primary) 55%, transparent), transparent);
+	transform: translateX(-100%);
+	animation: icap-act-shine 1.4s ease-in-out infinite;
+}
+@keyframes icap-act-shine {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* A row's trace: the toggle for its tool calls, left of its strip. */
+.icap-activity-trace {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin: var(--size-4-2) 0 var(--size-2-1);
+}
+.icap-activity-trace-strip {
+	flex: 1;
+	min-width: 0;
+}
+.icap-activity-trace-strip .icap-activity-strip {
+	margin: 0;
+}
+.icap-activity .icap-activity-trace-toggle,
+.icap-activity .icap-activity-trace-copy {
+	all: unset;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+.icap-activity .icap-activity-trace-toggle:hover,
+.icap-activity .icap-activity-trace-toggle[aria-expanded="true"],
+.icap-activity .icap-activity-trace-copy:hover {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+.icap-activity .icap-activity-trace-toggle:focus-visible,
+.icap-activity .icap-activity-trace-copy:focus-visible {
+	outline: 1.5px solid var(--icap-ink-soft);
+	outline-offset: 1px;
+}
+/* The copy button belongs to the toggle: the line's gap is between the pair and the strip. */
+.icap-activity .icap-activity-trace-copy {
+	margin-inline-start: calc(-1 * var(--size-4-2));
+}
+/* Why a task of this device failed, under its trace. */
+.icap-activity-error {
+	margin: var(--size-2-3) 0 0;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-error);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.icap-activity .icap-row-steps {
+	margin: var(--size-2-3) 0 0 !important;
+	font-size: var(--font-ui-smaller);
+	max-height: 20em;
+}
+
+/* Under the steps: where the time between them went. The wait for the model is grey, thinking a tint, the learner hatched. */
+.icap-activity-strip .icap-activity-phase-span {
+	all: unset;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-radius: 3px;
+	cursor: default;
+}
+.icap-activity-strip .icap-activity-phase-span[data-phase="wait"] {
+	background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--text-faint) 70%, transparent) 0 2px, transparent 2px 5px);
+}
+.icap-activity-strip .icap-activity-phase-span[data-phase="think"] {
+	background: color-mix(in oklab, var(--icap-ink) 22%, transparent);
+}
+.icap-activity-strip .icap-activity-phase-span[data-phase="you"] {
+	background: repeating-linear-gradient(-45deg, var(--icap-ink-soft) 0 2px, transparent 2px 4px);
+}
+.icap-activity-strip .icap-activity-phase-span:hover,
+.icap-activity-strip .icap-activity-phase-span:focus-visible {
+	outline: 1.5px solid var(--icap-ink-soft);
+	outline-offset: 1px;
+}
+
+/* Text only screen readers get: a name that must not be an aria-label (Obsidian shows those as tooltips). */
+.icap-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* What a step did: one card per strip, gliding between steps. */
+.icap-activity-card {
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 50%;
+	translate: -50% 0;
+	z-index: 2;
+	width: max-content;
+	max-width: min(22rem, 90vw);
+	padding: var(--size-2-3) var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-s);
+	pointer-events: none;
+}
+.icap-activity-card-what {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-normal);
+}
+.icap-activity-card-how {
+	margin-top: 1px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.icap-activity-card-out {
+	margin-top: 3px;
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	font-family: var(--font-monospace);
+	font-size: 0.68rem;
+	color: var(--text-faint);
+	overflow-wrap: anywhere;
+}
+.icap-activity-card-out.is-error {
+	color: var(--text-error);
+}
+.icap-activity-strip .icap-activity-span.is-error {
+	background: var(--text-error);
+}
+.icap-activity-card-how code {
+	font-size: 0.95em;
+	background: none;
+	padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.icap-activity-pulse,
+	[data-tone="live"] > .icap-activity-dot,
+	.icap-activity-strip .icap-activity-span.is-running::after {
+		animation: none;
+	}
+}
+
+/* ───────────── Request blocks: a reply's own actions, and what waits while the agent works ───────────── */
+
+.icap-reply-actions {
+	@apply tw:flex tw:flex-wrap tw:items-baseline tw:font-ui tw:text-muted;
+	gap: 0.15em 0.85em;
+	font-size: var(--tw-text-caption, 0.76rem);
+	margin: 0.15em 0 0.5em;
+}
+/* What the learner wrote while the agent worked: one quiet line each, with what can be done about it. */
+.icap-queue {
+	@apply tw:font-ui;
+	list-style: none;
+	margin: 0.5em 0 0.2em !important;
+	padding: 0 !important;
+	font-size: 0.78rem;
+}
+.icap-queue li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.15em 0.6em;
+	align-items: baseline;
+	margin: 0;
+	padding: 0.15em 0;
+}
+.icap-queue-text {
+	flex: 1 1 12em;
+	min-width: 0;
+	color: var(--text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.icap-context-hint {
+	color: var(--text-muted);
+}
+/* The image button stays at the start of the foot; the keycaps and the send button keep their end. */
+.icap-writing-foot .icap-attach {
+	margin-inline-end: auto;
+	align-self: center;
+}
+
+/* ───────────── Settings: connectors ───────────── */
+.icap-connector-kind {
+	margin-inline-start: 0.6em;
+	padding: 0 0.4em;
+	border-radius: var(--radius-s);
+	background: var(--background-modifier-hover);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	vertical-align: 1px;
+}
+.icap-connector-target {
+	font-size: var(--font-ui-smaller);
+	background: none;
+	padding: 0;
+	overflow-wrap: anywhere;
+}
+.icap-connector-row.is-off .setting-item-name,
+.icap-connector-row.is-off .icap-connector-target {
+	color: var(--text-faint);
+}
+.icap-connector-field .setting-item-info {
+	display: none;
+}
+.icap-connector-field .setting-item-control,
+.icap-connector-input {
+	width: 100%;
+}
+.icap-connector-input {
+	font-family: var(--font-monospace);
+}
+.icap-connector-error {
+	min-height: 1.4em;
+	color: var(--text-error);
+	font-size: var(--font-ui-smaller);
+}

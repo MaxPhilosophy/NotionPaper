@@ -1,0 +1,21 @@
+# build output
+node_modules/
+build/
+main.js
+styles.css
+
+# local tooling and scratch
+*.log
+*.zip
+.DS_Store
+.shots/
+.claude/
+skills-lock.json
+try-vault/
+
+# dev vault: generated from test/fixtures/dev-vault/ by `pnpm vault` (scripts/dev-vault.mjs)
+/dev-vault/
+
+# launch films and trailers: a separate project that is not shipped with the plugin
+/marketing/
+
