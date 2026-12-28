@@ -1,0 +1,10 @@
+# 统一换行符为 LF；二进制文件不做转换
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.node binary

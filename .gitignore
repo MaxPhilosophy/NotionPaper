@@ -1,0 +1,40 @@
+# ---------- Node / 构建产物 ----------
+node_modules/
+dist/
+.vite/
+.vite-temp/
+*.tsbuildinfo
+npm-debug.log*
+
+# ---------- 运行期产生的数据（可随时重新生成/属于本机状态） ----------
+# 本地服务把用户批注写入该文件；纳入版本控制会在协作时产生无意义的冲突
+demo_of_pdf.js/server/data/annotations.json
+demo_of_pdf.js/server/data/annotations.json.tmp
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---------- 环境变量 / 密钥（切勿提交） ----------
+.env
+.env.*
+*.pem
+*.key
+
+# ---------- 编辑器 / IDE / 工具 ----------
+.claude/
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ---------- Obsidian 本机工作区状态 ----------
+.obsidian/workspace*.json
+.obsidian/cache*
+
+# ---------- 操作系统 ----------
+.DS_Store
+Thumbs.db
+desktop.ini

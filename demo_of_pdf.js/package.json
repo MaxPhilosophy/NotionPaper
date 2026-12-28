@@ -1,0 +1,37 @@
+{
+  "name": "notionpaper-local-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NotionPaper 技术验证：基于原 PDF 的分章阅读、荧光笔批注、Wiki 词条与段落聚焦（本地端口 Web 架构）",
+  "scripts": {
+    "parse": "python -I -X utf8 server/parser/build_manifest.py --pdf ../NIPS-2017-attention-is-all-you-need-Paper.pdf --enrichment server/parser/enrichment.json --out server/data/manifest.json --copy-pdf server/public/paper.pdf",
+    "build": "vite build --config client/vite.config.ts",
+    "start": "node server/index.mjs",
+    "serve": "npm run build && node server/index.mjs",
+    "dev:api": "node server/index.mjs",
+    "dev:web": "vite --config client/vite.config.ts",
+    "verify": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@floating-ui/react": "0.27.20",
+    "@tanstack/react-virtual": "3.13.12",
+    "express": "5.3.0",
+    "katex": "0.19.3",
+    "lucide-react": "1.96.0",
+    "pdfjs-dist": "5.7.284",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "rehype-katex": "7.0.1",
+    "remark-math": "6.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "playwright-core": "1.66.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

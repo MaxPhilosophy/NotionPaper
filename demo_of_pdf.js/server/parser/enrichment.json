@@ -1,0 +1,571 @@
+{
+  "meta": {
+    "titleZh": "Attention Is All You Need",
+    "subtitleZh": "注意力机制就是你所需要的一切",
+    "authors": "Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin",
+    "venue": "NeurIPS 2017",
+    "year": 2017,
+    "summary": "Transformer 的原始论文：用纯注意力架构取代循环与卷积，在 WMT 2014 英德 / 英法翻译上刷新 SOTA，并把训练成本压缩到数天。"
+  },
+  "blocks": {
+    "blk_p1_11": {
+      "translation": "主流的序列转导（sequence transduction）模型都基于复杂的循环或卷积神经网络，其中包含一个编码器和一个解码器。表现最好的模型还会通过注意力机制把编码器与解码器连接起来。我们提出一种全新的简单网络架构——**Transformer**，它完全基于注意力机制，彻底摒弃了循环与卷积。在两个机器翻译任务上的实验表明，这类模型在质量上更优，同时更易并行化，训练所需时间也显著更少。我们的模型在 WMT 2014 英→德翻译任务上取得 **28.4 BLEU**，比此前的最佳结果（包括集成模型）高出 2 BLEU 以上。在 WMT 2014 英→法翻译任务上，我们的模型用 8 块 GPU 训练 3.5 天，便取得了 **41.0** 的单模型最佳 BLEU，而训练成本仅为文献中最佳模型的一小部分。",
+      "insight": "一句话：把 RNN/CNN 换成纯注意力。读摘要时先记住三个数字——**28.4**（英德）、**41.0**（英法）、**8 GPU × 3.5 天**，它们分别对应质量、SOTA 与训练成本三条主张。"
+    },
+    "blk_p1_13": {
+      "translation": "循环神经网络，特别是长短期记忆网络（LSTM）[12] 与门控循环神经网络 [7]，已被牢固确立为序列建模与转导问题（如语言建模和机器翻译 [29, 2, 5]）的最先进方法。此后大量工作不断推进循环语言模型与编码器-解码器架构的边界 [31, 21, 13]。"
+    },
+    "blk_p2_01": {
+      "translation": "循环模型通常沿输入、输出序列的符号位置逐步分解计算：它们把位置与计算时间步对齐，根据前一个隐藏状态 $h_{t-1}$ 和位置 $t$ 的输入生成隐藏状态序列 $h_t$。这种内在的顺序性使训练样本内部无法并行，在序列较长时尤为关键——显存限制也会妨碍跨样本批处理。近期研究通过因子分解技巧 [18] 与条件计算 [26] 显著提升了计算效率（后者还改善了模型表现），但顺序计算这一根本约束依然存在。",
+      "insight": "为什么必须换掉 RNN：第 $t$ 步依赖第 $t-1$ 步，时间维度无法并行；序列越长，训练越慢、显存越吃紧。"
+    },
+    "blk_p2_02": {
+      "translation": "注意力机制已成为各种任务中强序列建模与转导模型不可或缺的一部分，它允许模型对输入、输出序列中任意距离的依赖关系建模 [2, 16]。然而，除少数例外 [22]，这类注意力机制通常仍与循环网络结合使用。",
+      "insight": "作者要回答的问题：注意力长期只是 RNN 的“配件”，它能不能单独成为主角？"
+    },
+    "blk_p2_03": {
+      "translation": "在这项工作中，我们提出 **Transformer**——一种摒弃循环、完全依赖注意力机制来刻画输入与输出之间全局依赖的模型架构。Transformer 支持显著更多的并行化，并且在 8 块 P100 GPU 上训练短短 12 小时后，就能达到新的机器翻译质量最优水平。"
+    },
+    "blk_p2_05": {
+      "translation": "减少顺序计算的目标，同样也是 Extended Neural GPU [20]、ByteNet [15] 与 ConvS2S [8] 的基础：它们都以卷积神经网络为基本构件，为所有输入和输出位置并行计算隐藏表示。在这些模型中，关联任意两个输入/输出位置所需的操作数随两者距离增长——ConvS2S 为线性增长，ByteNet 为对数增长，这使得学习远距离位置之间的依赖更加困难 [11]。在 Transformer 中，这一操作数被降为常数，代价是注意力对位置加权平均导致的有效分辨率下降；我们通过 3.2 节的多头注意力来抵消这一影响。",
+      "insight": "卷积可以并行，但两个远距离位置之间的信息路径会随距离变长（线性或对数）；注意力一步就能看见全序列。代价是“平均”会让位置变模糊，多头注意力负责补回来。"
+    },
+    "blk_p2_06": {
+      "translation": "自注意力（self-attention，有时称为内部注意力 intra-attention）是一种把单个序列中不同位置相互关联、以计算该序列表示的注意力机制。自注意力已成功用于阅读理解、生成式摘要、文本蕴含以及学习任务无关的句子表示等多种任务 [4, 22, 23, 19]。"
+    },
+    "blk_p2_13": {
+      "translation": "**编码器（Encoder）**：编码器由 $N=6$ 个相同的层堆叠而成。每层有两个子层：第一个是多头自注意力机制，第二个是简单的逐位置全连接前馈网络。我们在两个子层周围各加入一条残差连接 [10]，再接层归一化 [1]。也就是说，每个子层的输出为\n\n$$\\mathrm{LayerNorm}\\big(x + \\mathrm{Sublayer}(x)\\big)$$\n\n其中 $\\mathrm{Sublayer}(x)$ 是该子层自身实现的函数。为了便于残差连接，模型中所有子层以及嵌入层的输出维度都设为 $d_{\\text{model}} = 512$。",
+      "insight": "一个编码器层 = 多头自注意力 + 前馈网络，每个子层都套上 `LayerNorm(x + Sublayer(x))`。记住这条残差 + 归一化的骨架，Figure 1 就很好读了。"
+    },
+    "blk_p2_07": {
+      "translation": "端到端记忆网络基于循环注意力机制，而不是按序列对齐的循环结构，并已在简单语言的问答和语言建模任务上表现良好 [28]。"
+    },
+    "blk_p2_08": {
+      "translation": "但据我们所知，Transformer 是第一个完全依靠自注意力来计算输入、输出表示、而不使用按序列对齐的 RNN 或卷积的转导模型。下面几节将介绍 Transformer、说明自注意力的动机，并讨论它相对于 [14, 15] 和 [8] 等模型的优势。"
+    },
+    "blk_p2_10": {
+      "translation": "大多数有竞争力的神经序列转导模型都采用编码器-解码器结构 [5, 2, 29]。编码器把由符号表示构成的输入序列 $(x_1,\\dots,x_n)$ 映射为连续表示序列 $z=(z_1,\\dots,z_n)$；给定 $z$，解码器随后逐个元素地生成输出符号序列 $(y_1,\\dots,y_m)$。每一步模型都是自回归的（auto-regressive）[9]：生成下一个符号时，会把此前已生成的符号作为额外输入。",
+      "insight": "编码器-解码器是背景框架：编码器读入整句，解码器自回归地逐词写出译文。Transformer 保留这个外壳，只替换里面的“层”。"
+    },
+    "blk_p2_11": {
+      "translation": "Transformer 对编码器和解码器都采用这种总体架构，使用堆叠的自注意力层与逐位置全连接层，分别如 Figure 1 的左半部分和右半部分所示。"
+    },
+    "blk_p3_06": {
+      "translation": "我们把这里使用的特定注意力称为“缩放点积注意力”（Scaled Dot-Product Attention，见 Figure 2）。输入由维度为 $d_k$ 的查询（query）与键（key），以及维度为 $d_v$ 的值（value）组成。我们计算查询与所有键的点积，将每个点积除以 $\\sqrt{d_k}$，再施加 softmax 函数，得到各值上的权重。",
+      "insight": "名字拆开就是算法：**点积**（query·key）→ **缩放**（除以 $\\sqrt{d_k}$）→ **softmax** → 对 value 加权求和。下一段会用矩阵形式一次算完一批 query。"
+    },
+    "blk_p3_02": {
+      "translation": "**解码器（Decoder）**：解码器同样由 $N=6$ 个相同的层堆叠而成。除了编码器层中的两个子层外，解码器还插入第三个子层，用于对编码器堆栈的输出执行多头注意力。与编码器类似，我们在每个子层周围使用残差连接，再接层归一化。我们还修改了解码器堆栈中的自注意力子层，阻止每个位置关注其后的位置。这种掩码（masking）与“输出嵌入右移一位”相配合，确保位置 $i$ 的预测只能依赖位置小于 $i$ 的已知输出。",
+      "insight": "解码器多一个“编码器-解码器注意力”子层，并且自注意力必须加因果掩码（只能看自己和左边），否则训练时会偷看答案。"
+    },
+    "blk_p3_04": {
+      "translation": "注意力函数可以描述为：把一个查询和一组键-值对映射为一个输出，其中查询、键、值以及输出都是向量。输出是所有值的加权和，而赋予每个值的权重，由查询与对应键经过某个兼容性函数计算得到。",
+      "insight": "这是注意力的通用定义：输出 = 值的加权和，权重 = query 与 key 的匹配程度。不同注意力变体只是换了“匹配函数”。"
+    },
+    "blk_p4_08": {
+      "translation": "多头注意力让模型能够在不同位置上、同时关注来自不同表示子空间的信息。若只有一个注意力头，这种“平均”会抑制这种能力。其中的投影是参数矩阵 $W_i^Q \\in \\mathbb{R}^{d_{\\text{model}}\\times d_k}$、$W_i^K \\in \\mathbb{R}^{d_{\\text{model}}\\times d_k}$、$W_i^V \\in \\mathbb{R}^{d_{\\text{model}}\\times d_v}$ 以及 $W^O \\in \\mathbb{R}^{hd_v\\times d_{\\text{model}}}$。",
+      "insight": "一个头只能取一次“平均”，容易把不同的关注模式混在一起；多头把表示切到多个子空间分别做注意力，再拼接起来。注意这一段跨了页，还跨过了多头注意力的定义公式。"
+    },
+    "blk_p4_02": {
+      "translation": "在实践中，我们同时在一组查询上计算注意力，把它们打包成矩阵 $Q$；键和值同样分别打包成矩阵 $K$ 和 $V$。输出矩阵按下式计算：\n\n$$\\mathrm{Attention}(Q,K,V)=\\mathrm{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V \\tag{1}$$",
+      "insight": "式 (1) 就是工程实现：一次矩阵乘法 $QK^\\top$ 并行算完所有 query 与所有 key 的相似度，再对 $V$ 加权。"
+    },
+    "blk_p4_04": {
+      "translation": "最常用的两种注意力函数是加性注意力 [2] 和点积（乘性）注意力。除缩放因子 $\\frac{1}{\\sqrt{d_k}}$ 外，点积注意力与我们的算法相同；加性注意力则使用带单个隐藏层的前馈网络来计算兼容性函数。虽然两者在理论复杂度上相近，但点积注意力在实践中更快、更节省空间，因为它可以利用高度优化的矩阵乘法代码实现。",
+      "insight": "为什么选点积而不是加性：理论上复杂度相近，但点积就是矩阵乘法，GPU 上快得多。"
+    },
+    "blk_p4_05": {
+      "translation": "当 $d_k$ 较小时，两种机制的表现相近；但当 $d_k$ 较大时，不缩放的加性注意力反而优于点积注意力 [3]。我们猜测，当 $d_k$ 很大时，点积的数值会变得很大，把 softmax 推入梯度极小的区域。为了抵消这一效应，我们才对点积乘以 $\\frac{1}{\\sqrt{d_k}}$。",
+      "insight": "为什么要缩放：维度越大，点积方差越大，softmax 容易饱和到梯度几乎为零。除以 $\\sqrt{d_k}$ 把方差拉回 $1$ 左右。"
+    },
+    "blk_p4_07": {
+      "translation": "与其用 $d_{\\text{model}}$ 维的键、值和查询执行单次注意力，我们发现更好的做法是用 $h$ 组不同的、可学习的线性投影，分别把查询、键和值投影到 $d_k$、$d_k$ 和 $d_v$ 维，然后在每组投影版本上并行执行注意力，得到 $d_v$ 维输出。将这些输出拼接后再投影一次，就得到最终结果，如 Figure 2 所示。",
+      "insight": "多头的“分工”来自 $h$ 组独立的投影矩阵：每个头在更低维的子空间里做一次注意力，最后拼接、线性变换回 $d_{\\text{model}}$。"
+    },
+    "blk_p5_02": {
+      "translation": "在这项工作中，我们采用 $h=8$ 个并行的注意力层，即 8 个头。对每个头，取 $d_k=d_v=d_{\\text{model}}/h=64$。由于每个头的维度降低，总计算成本与使用完整维度的单头注意力大致相当。",
+      "insight": "8 个头、每头 64 维，总计算量与 512 维单头相当——多头几乎不增加成本，却换来了多个表示子空间。"
+    },
+    "blk_p5_15": {
+      "translation": "由于我们的模型既不含循环也不含卷积，为了让模型利用序列的顺序信息，我们必须注入一些关于 token 相对或绝对位置的信息。为此，我们在编码器和解码器堆栈底部的输入嵌入上加入“位置编码”（positional encodings）。位置编码与嵌入具有相同的维度 $d_{\\text{model}}$，因此两者可以直接相加。位置编码有多种选择，既可以是可学习的，也可以是固定的 [8]。",
+      "insight": "自注意力对顺序是“置换不变”的：打乱输入顺序，输出只是跟着换位置。位置编码就是给每个 token 的向量加上一枚“位置指纹”。这一段在原文里跨了页，中间还隔着 Table 1 和位置编码公式。"
+    },
+    "blk_p5_04": {
+      "translation": "Transformer 以三种不同的方式使用多头注意力："
+    },
+    "blk_p5_05": {
+      "translation": "• 在“编码器-解码器注意力”层中，查询来自前一个解码器层，而记忆中的键和值来自编码器的输出。这使解码器的每个位置都能关注输入序列的所有位置。这种模式模拟了序列到序列模型中典型的编码器-解码器注意力机制，例如 [31, 2, 8]。",
+      "insight": "三种用法之一：$Q$ 来自解码器，$K/V$ 来自编码器输出——这就是经典“翻译时对齐原文”的注意力。"
+    },
+    "blk_p5_06": {
+      "translation": "• 编码器包含自注意力层。在自注意力层中，所有键、值和查询都来自同一个地方，即编码器上一层的输出。编码器中的每个位置都可以关注上一层编码器的所有位置。"
+    },
+    "blk_p5_07": {
+      "translation": "• 类似地，解码器中的自注意力层允许解码器的每个位置关注解码器中直到并包括该位置在内的所有位置。我们需要阻止解码器中的信息向左流动（即从后面的位置流向前面），以保留自回归性质。我们在缩放点积注意力内部实现这一点：把 softmax 输入中所有对应非法连接的值掩码掉（设为 $-\\infty$）。参见 Figure 2。",
+      "insight": "第三种用法是带因果掩码的自注意力：位置 $i$ 只能看 $\\le i$ 的位置。实现上就是把上三角的注意力分数设为 $-\\infty$，softmax 后自然变成 0。"
+    },
+    "blk_p5_09": {
+      "translation": "除了注意力子层，编码器和解码器中的每一层还包含一个全连接前馈网络；该网络对每个位置分别且相同地作用。它由两次线性变换以及夹在中间的 ReLU 激活组成。",
+      "insight": "对应式 (2)：$\\mathrm{FFN}(x)=\\max(0,xW_1+b_1)W_2+b_2$。注意“逐位置”意味着这个两层 MLP 独立地作用在每个 token 上，位置之间在这一子层不交换信息。"
+    },
+    "blk_p5_11": {
+      "translation": "虽然线性变换在不同位置之间是相同的，但不同层使用不同的参数。另一种描述方式是把它看作两次核大小为 1 的卷积。输入和输出的维度为 $d_{\\text{model}}=512$，内层维度为 $d_{ff}=2048$。"
+    },
+    "blk_p5_13": {
+      "translation": "与其他序列转导模型类似，我们使用可学习的嵌入把输入 token 和输出 token 转换为 $d_{\\text{model}}$ 维向量。我们也使用通常的可学习线性变换和 softmax 函数，把解码器输出转换为下一个 token 的预测概率。在我们的模型中，两个嵌入层与 softmax 前的线性变换共享同一个权重矩阵，做法类似于 [24]。在嵌入层中，我们将这些权重乘以 $\\sqrt{d_{\\text{model}}}$。",
+      "insight": "嵌入矩阵、softmax 前的输出投影共享权重；乘以 $\\sqrt{d_{\\text{model}}}$ 是为了让嵌入的数值尺度与位置编码匹配。"
+    },
+    "blk_p6_09": {
+      "translation": "如 Table 1 所示，自注意力层用常数次顺序执行的操作把所有位置两两连接，而循环层需要 $O(n)$ 次顺序操作。从计算复杂度看，当序列长度 $n$ 小于表示维度 $d$ 时（这在机器翻译中常用的句子表示里通常是成立的，例如 word-piece [31] 和 byte-pair [25] 表示），自注意力层比循环层更快。对于涉及很长序列的任务，可以把自注意力限制为只考虑以相应输出位置为中心、大小为 $r$ 的输入邻域，以提高计算性能；这会把最大路径长度增加到 $O(n/r)$。我们计划在未来工作中进一步研究这一思路。",
+      "insight": "Table 1 的三个指标：每层复杂度、可并行度（最少顺序操作数）、最长路径长度。自注意力把后两者都压到 $O(1)$，代价是每层 $O(n^2 d)$。"
+    },
+    "blk_p6_02": {
+      "translation": "在这项工作中，我们使用不同频率的正弦和余弦函数：\n\n$$\\mathrm{PE}_{(pos,2i)}=\\sin\\!\\left(pos/10000^{2i/d_{\\text{model}}}\\right)$$\n$$\\mathrm{PE}_{(pos,2i+1)}=\\cos\\!\\left(pos/10000^{2i/d_{\\text{model}}}\\right)$$\n\n其中 $pos$ 是位置，$i$ 是维度。也就是说，位置编码的每个维度对应一条正弦曲线，其波长构成从 $2\\pi$ 到 $10000\\cdot 2\\pi$ 的等比数列。我们选择这个函数，是因为猜测它能让模型容易地学到按相对位置进行注意：对于任意固定偏移 $k$，$\\mathrm{PE}_{pos+k}$ 都可以表示为 $\\mathrm{PE}_{pos}$ 的线性函数。",
+      "insight": "固定公式、无需学习：偶数维用 $\\sin$，奇数维用 $\\cos$，不同维度频率不同。关键性质是相对偏移 $k$ 可以写成线性变换，因此模型容易学到“相距 $k$ 个位置”。"
+    },
+    "blk_p6_04": {
+      "translation": "我们也尝试用可学习的位置嵌入 [8] 替代正弦位置编码，发现两种版本产生的结果几乎相同（见 Table 3 的 (E) 行）。我们选择正弦版本，是因为它可能让模型外推到比训练时见到的更长的序列。",
+      "insight": "可学习位置嵌入的效果几乎一样（Table 3 (E)），选正弦编码主要是为了外推到更长序列。"
+    },
+    "blk_p6_06": {
+      "translation": "在本节中，我们从多个方面比较自注意力层与常用于序列映射的循环层、卷积层：把变长符号表示序列 $(x_1,\\dots,x_n)$ 映射为等长序列 $(z_1,\\dots,z_n)$，其中 $x_i,z_i \\in \\mathbb{R}^d$，例如典型序列转导编码器或解码器中的隐藏层。为了说明使用自注意力的动机，我们考虑三个期望指标。",
+      "insight": "接下来三段的三个评估维度：① 每层总计算复杂度；② 可并行计算量（最少顺序操作数）；③ 长距离依赖的路径长度。"
+    },
+    "blk_p6_07": {
+      "translation": "其一是每层的总计算复杂度；其二是可以并行执行的计算量，用所需的最少顺序操作数来衡量。"
+    },
+    "blk_p6_08": {
+      "translation": "其三是网络中长距离依赖之间的路径长度。学习长距离依赖是许多序列转导任务的关键挑战。影响学习这类依赖能力的一个关键因素，是前向与后向信号在网络中需要经过的路径长度：输入、输出序列任意位置组合之间的路径越短，就越容易学习长距离依赖 [11]。因此，我们也比较由不同类型层组成的网络中，任意两个输入、输出位置之间的最大路径长度。",
+      "insight": "信息在层与层之间要走多远？路径越短，梯度越不容易在传播中衰减，长距离依赖越好学。"
+    },
+    "blk_p7_01": {
+      "translation": "单个卷积层若卷积核宽度 $k<n$，就无法连接所有输入、输出位置对；要连接所有位置，连续卷积核需要堆叠 $O(n/k)$ 层，空洞卷积则需要 $O(\\log_k n)$ 层 [15]，这都会增加网络中任意两个位置之间最长路径的长度。卷积层通常比循环层贵 $k$ 倍。不过，可分离卷积 [6] 能将复杂度显著降到 $O(k\\cdot n\\cdot d + n\\cdot d^2)$。然而即使 $k=n$，可分离卷积的复杂度也相当于一个自注意力层加一个逐位置前馈层——这正是我们模型采取的做法。",
+      "insight": "比较卷积与自注意力：一层卷积看不到全序列；要覆盖全序列就得堆很多层，路径变长、成本变高。即使 $k=n$，可分离卷积的成本也只与“自注意力 + FFN”相当。"
+    },
+    "blk_p7_02": {
+      "translation": "作为附带好处，自注意力还可能带来更可解释的模型。我们检查了模型中的注意力分布，并在附录中给出和讨论例子。不仅单个注意力头明显学会了执行不同任务，许多头还表现出与句子的句法和语义结构相关的行为。",
+      "insight": "注意力权重本身就是一张“谁在看谁”的热力图，可以直接观察；论文附录用它展示了句法结构。"
+    },
+    "blk_p7_04": {
+      "translation": "本节描述我们模型的训练方案。"
+    },
+    "blk_p7_06": {
+      "translation": "我们在标准的 WMT 2014 英-德数据集上训练，该数据集包含约 450 万个句子对。句子使用字节对编码（byte-pair encoding）[3] 编码，共享的源-目标词表约含 37000 个 token。对于英-法任务，我们使用规模大得多的 WMT 2014 英-法数据集，包含 3600 万个句子，并使用 32000 个 word-piece 的词表 [31]。句子对按近似序列长度分批；每个训练批次包含一组句子对，大约含 25000 个源 token 和 25000 个目标 token。"
+    },
+    "blk_p7_08": {
+      "translation": "我们在配备 8 块 NVIDIA P100 GPU 的单台机器上训练模型。对于使用全文所述超参数的 base 模型，每个训练步约耗时 0.4 秒，共训练 100,000 步（12 小时）。对于 big 模型（见 Table 3 最后一行），每步耗时 1.0 秒，共训练 300,000 步（3.5 天）。",
+      "insight": "base：$100{,}000 \\times 0.4\\text{s} \\approx 12$ 小时；big：$300{,}000 \\times 1.0\\text{s} \\approx 3.5$ 天，都是 8 块 P100。"
+    },
+    "blk_p7_10": {
+      "translation": "我们使用 Adam 优化器 [17]，参数为 $\\beta_1=0.9$、$\\beta_2=0.98$、$\\epsilon=10^{-9}$。我们按以下公式在训练过程中调整学习率：\n\n$$lrate = d_{\\text{model}}^{-0.5}\\cdot \\min\\!\\left(step\\_num^{-0.5},\\ step\\_num\\cdot warmup\\_steps^{-1.5}\\right) \\tag{3}$$\n\n也就是说，在前 $warmup\\_steps$ 个训练步内学习率线性增加，之后按步数平方根的倒数成比例下降。我们取 $warmup\\_steps = 4000$。",
+      "insight": "先 warmup 再按 $1/\\sqrt{\\text{step}}$ 衰减：前期线性升温避免大步长破坏训练，后期逐渐退火稳定收敛。"
+    },
+    "blk_p7_13": {
+      "translation": "训练期间，我们使用三种正则化："
+    },
+    "blk_p7_14": {
+      "translation": "**残差 Dropout（Residual Dropout）**：我们在每个子层的输出上施加 dropout [27]，然后才把它加到子层输入上并进行归一化。此外，我们还在编码器和解码器堆栈中对嵌入与位置编码之和施加 dropout。对 base 模型，dropout 率取 $P_{drop}=0.1$。"
+    },
+    "blk_p8_02": {
+      "translation": "**标签平滑（Label Smoothing）**：训练时我们采用值为 $\\epsilon_{ls}=0.1$ 的标签平滑 [30]。这会损害困惑度（perplexity），因为模型学会了更加不确定；但它提高了准确率和 BLEU 分数。",
+      "insight": "标签平滑把 one-hot 目标变成软标签：PPL 会变差，但泛化更好、BLEU 更高——不要只看 PPL。"
+    },
+    "blk_p8_05": {
+      "translation": "在 WMT 2014 英→德翻译任务上，big Transformer 模型（Table 2 中的 Transformer (big)）比此前报告的最佳模型（包括集成模型）高出 2.0 BLEU 以上，创造了 **28.4** 的新 SOTA。该模型的配置列于 Table 3 最后一行，训练在 8 块 P100 GPU 上进行 3.5 天。即使是我们的 base 模型，也以远低于任何竞争模型的训练成本超过了此前发表的所有模型和集成模型。"
+    },
+    "blk_p8_06": {
+      "translation": "在 WMT 2014 英→法翻译任务上，我们的 big 模型取得 **41.0** 的 BLEU，超过此前发表的所有单模型，而训练成本不到此前 SOTA 模型的 1/4。用于英→法训练的 Transformer (big) 模型采用 $P_{drop}=0.1$ 的 dropout 率，而不是 0.3。"
+    },
+    "blk_p8_07": {
+      "translation": "对于 base 模型，我们对最后 5 个检查点取平均得到单个模型（检查点每 10 分钟保存一次）；对于 big 模型，则对最后 20 个检查点取平均。推理时使用束宽为 4、长度惩罚 $\\alpha=0.6$ 的束搜索 [31]；这些超参数是在开发集上实验选出的。我们将推理时的最大输出长度设为“输入长度 + 50”，但会在可能时提前终止 [31]。",
+      "insight": "推理技巧：检查点平均（base 5 个 / big 20 个）+ 束搜索（beam 4，长度惩罚 0.6）。"
+    },
+    "blk_p8_08": {
+      "translation": "Table 2 总结并比较了我们的结果与其他文献模型架构的翻译质量和训练成本。我们通过将训练时间、所用 GPU 数量以及每块 GPU 的持续单精度浮点算力估计值相乘，来估算训练一个模型所用的浮点运算次数（FLOPs）。"
+    },
+    "blk_p8_10": {
+      "translation": "为了评估 Transformer 各组成部分的重要性，我们以不同方式改动 base 模型，并在开发集 newstest2013 上测量英→德翻译性能的变化。我们使用上一节所述的束搜索，但不做检查点平均。结果列于 Table 3。"
+    },
+    "blk_p8_11": {
+      "translation": "在 Table 3 的 (A) 行中，我们改变注意力头数以及注意力键、值的维度，同时保持计算量不变（如 3.2.2 节所述）。单头注意力比最佳设置低 0.9 BLEU，而头数过多时质量同样会下降。",
+      "insight": "头不是越多越好：单头少 0.9 BLEU，过多也会掉点；8 头、每头 64 维是甜点。"
+    },
+    "blk_p9_02": {
+      "translation": "在 Table 3 的 (B) 行中，我们观察到减小注意力键的维度 $d_k$ 会损害模型质量。这表明确定“兼容性”并不容易，比点积更复杂的兼容性函数或许能带来收益。我们还在 (C)、(D) 行中观察到：正如预期，更大的模型更好；dropout 对避免过拟合非常有帮助。在 (E) 行中，我们用可学习的位置嵌入 [8] 替换正弦位置编码，结果与 base 模型几乎相同。"
+    },
+    "blk_p9_04": {
+      "translation": "在这项工作中，我们提出了 **Transformer**——第一个完全基于注意力的序列转导模型，用多头自注意力取代了编码器-解码器架构中最常用的循环层。"
+    },
+    "blk_p9_05": {
+      "translation": "对于翻译任务，Transformer 的训练速度可以显著快于基于循环层或卷积层的架构。在 WMT 2014 英→德和英→法两个翻译任务上，我们都取得了新的 SOTA；在前一个任务上，我们最好的模型甚至超过了此前报告的所有集成模型。"
+    },
+    "blk_p9_06": {
+      "translation": "我们对基于注意力的模型的未来感到兴奋，并计划将其应用于其他任务。我们计划把 Transformer 扩展到文本以外的输入、输出模态，并研究局部、受限的注意力机制，以高效处理图像、音频和视频等大规模输入输出。让生成过程变得不那么顺序化，也是我们的另一个研究目标。"
+    },
+    "blk_p9_07": {
+      "translation": "我们用于训练和评估模型的代码可在 [tensorflow/tensor2tensor](https://github.com/tensorflow/tensor2tensor) 获取。"
+    },
+    "blk_p9_08": {
+      "translation": "**致谢**：感谢 Nal Kalchbrenner 和 Stephan Gouws 提出的宝贵意见、修正与启发。"
+    }
+  },
+  "wiki": [
+    {
+      "term": "Transformer",
+      "kind": "concept",
+      "summary": "一种完全基于注意力机制的序列转导架构：编码器与解码器各堆叠 6 层，每层由多头注意力与前馈网络组成，不含循环或卷积。它让训练可在大规模 GPU 上并行，是 BERT、GPT 等现代大模型的共同祖先。",
+      "limit": 2,
+      "perBlock": 1
+    },
+    {
+      "term": "attention mechanism",
+      "kind": "concept",
+      "summary": "把查询（query）与一组键-值对映射为输出的通用机制：用 query 与每个 key 的相似度经 softmax 得到权重，再对 value 加权求和。它让模型直接建模任意距离的依赖，而不必像 RNN 那样逐步传递信息。",
+      "limit": 3,
+      "perBlock": 1,
+      "aliases": [
+        "attention mechanism",
+        "attention mechanisms"
+      ]
+    },
+    {
+      "term": "self-attention",
+      "kind": "concept",
+      "summary": "让同一序列中的每个位置关注该序列所有位置（或左侧位置）的注意力。查询、键、值都来自同一个来源；在 Transformer 的编码器中是双向的，在解码器中带因果掩码。",
+      "limit": 3,
+      "perBlock": 1,
+      "aliases": [
+        "self-attention",
+        "self attention",
+        "selfattention"
+      ]
+    },
+    {
+      "term": "encoder-decoder",
+      "kind": "concept",
+      "summary": "编码器把输入序列编码为连续表示，解码器据此自回归地逐词生成输出。Transformer 沿用这一外壳，但把内部的循环层换成了注意力层。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "encoder-decoder",
+        "encoder and decoder"
+      ]
+    },
+    {
+      "term": "recurrent neural networks",
+      "kind": "concept",
+      "summary": "按时间步逐个处理 token 的神经网络：第 $t$ 步的隐藏状态 $h_t$ 依赖 $h_{t-1}$。这种顺序依赖使训练无法沿序列维度并行，长序列时尤其慢。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "recurrent neural networks",
+        "recurrent neural network",
+        "RNNs"
+      ]
+    },
+    {
+      "term": "long short-term memory",
+      "kind": "concept",
+      "summary": "LSTM，通过门控机制缓解梯度消失、捕捉长距离依赖的循环网络，是 Transformer 之前机器翻译等序列任务的主流骨干（见参考文献 [12]）。",
+      "limit": 1,
+      "perBlock": 1,
+      "aliases": [
+        "long short-term memory",
+        "LSTM"
+      ]
+    },
+    {
+      "term": "Scaled Dot-Product Attention",
+      "kind": "method",
+      "summary": "Transformer 的核心注意力算子：$\\mathrm{softmax}(QK^\\top/\\sqrt{d_k})V$。点积衡量 query 与 key 的相似度，除以 $\\sqrt{d_k}$ 防止维度大时 softmax 饱和、梯度消失。",
+      "limit": 2,
+      "perBlock": 1
+    },
+    {
+      "term": "Multi-Head Attention",
+      "kind": "method",
+      "summary": "把查询、键、值用 $h$ 组独立投影降到 $d_k/d_v$ 维，并行做 $h$ 次注意力，再把结果拼接并线性投影：$\\mathrm{MultiHead}(Q,K,V)=\\mathrm{Concat}(\\mathrm{head}_1,\\dots,\\mathrm{head}_h)W^O$。它让模型同时关注不同表示子空间的信息。",
+      "limit": 3,
+      "perBlock": 2,
+      "aliases": [
+        "Multi-Head Attention",
+        "multi-head attention",
+        "multi-head self-attention",
+        "multi-headed self-attention",
+        "multi-head"
+      ]
+    },
+    {
+      "term": "dot-product attention",
+      "kind": "method",
+      "summary": "用 query 与 key 的点积作为相似度分数的注意力；与加性注意力相比，它可以直接写成矩阵乘法，在 GPU 上更快、更省内存。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "dot-product attention",
+        "dot product attention"
+      ]
+    },
+    {
+      "term": "additive attention",
+      "kind": "method",
+      "summary": "用带单个隐藏层的前馈网络计算 query 与 key 的兼容性分数（Bahdanau 注意力，[2]）。理论复杂度与点积注意力相近，但缺少高度优化的矩阵乘法实现。",
+      "limit": 1,
+      "perBlock": 1
+    },
+    {
+      "term": "positional encoding",
+      "kind": "method",
+      "summary": "向输入嵌入加入位置信息，让本身对顺序不敏感的注意力模型知道 token 的先后。Transformer 使用不同频率的 sin/cos 固定编码：$\\mathrm{PE}_{(pos,2i)}=\\sin(pos/10000^{2i/d_{\\text{model}}})$，也可使用可学习的位置嵌入。",
+      "limit": 3,
+      "perBlock": 1,
+      "aliases": [
+        "positional encoding",
+        "positional encodings"
+      ]
+    },
+    {
+      "term": "softmax",
+      "kind": "concept",
+      "summary": "把一组实数转换为概率分布的归一化函数：$\\mathrm{softmax}(x_i)=e^{x_i}/\\sum_j e^{x_j}$。注意力用它把 query 与各 key 的相似度分数变为权重；分数过大时容易饱和、梯度变小。",
+      "limit": 2,
+      "perBlock": 1
+    },
+    {
+      "term": "residual connection",
+      "kind": "concept",
+      "summary": "把子层输入直接加到子层输出上：$x+\\mathrm{Sublayer}(x)$。它缩短梯度传播路径，使堆叠很多层仍易于训练；Transformer 在每个子层后接层归一化。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "residual connection",
+        "residual connections"
+      ]
+    },
+    {
+      "term": "layer normalization",
+      "kind": "concept",
+      "summary": "对单个样本的特征维度做归一化（减均值、除标准差），稳定深层网络的训练。Transformer 采用 Post-LN 形式：$\\mathrm{LayerNorm}(x+\\mathrm{Sublayer}(x))$。",
+      "limit": 1,
+      "perBlock": 1,
+      "aliases": [
+        "layer normalization"
+      ]
+    },
+    {
+      "term": "feed-forward network",
+      "kind": "concept",
+      "summary": "Transformer 每层的第二个子层：对每个位置独立应用的两层全连接网络 $\\mathrm{FFN}(x)=\\max(0,xW_1+b_1)W_2+b_2$，内层维度 $d_{ff}=2048$。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "feed-forward network",
+        "feed-forward networks",
+        "feed-forward"
+      ]
+    },
+    {
+      "term": "embedding",
+      "kind": "concept",
+      "summary": "把离散 token 映射为 $d_{\\text{model}}$ 维稠密向量的可学习查找表；Transformer 中嵌入层与 softmax 前的输出投影共享权重，并把权重乘以 $\\sqrt{d_{\\text{model}}}$。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "embedding",
+        "embeddings"
+      ]
+    },
+    {
+      "term": "BLEU",
+      "kind": "metric",
+      "summary": "Bilingual Evaluation Understudy，机器翻译常用评测指标：比较译文与参考译文的 n-gram 重合率（通常 $n\\le 4$）并加长度惩罚，分数越高越好。本文在 WMT 2014 英德/英法上分别取得 28.4 / 41.0。",
+      "limit": 2,
+      "perBlock": 1
+    },
+    {
+      "term": "WMT 2014",
+      "kind": "dataset",
+      "summary": "Workshop on Machine Translation 2014 发布的机器翻译评测数据集。本文使用约 450 万句对的英-德训练集和 3600 万句的英-法训练集，并以 newstest2013 作为开发集。",
+      "limit": 3,
+      "perBlock": 1,
+      "aliases": [
+        "WMT 2014"
+      ]
+    },
+    {
+      "term": "label smoothing",
+      "kind": "method",
+      "summary": "训练时把 one-hot 目标改为软分布（正确类 $1-\\epsilon_{ls}$，其余类平摊 $\\epsilon_{ls}$），本文取 $\\epsilon_{ls}=0.1$。它会让困惑度变差，但提升准确率与 BLEU。",
+      "limit": 1,
+      "perBlock": 1
+    },
+    {
+      "term": "Adam optimizer",
+      "kind": "method",
+      "summary": "结合动量与自适应学习率的优化器 [17]。本文取 $\\beta_1=0.9$、$\\beta_2=0.98$、$\\epsilon=10^{-9}$，并配合线性 warmup 与平方根倒数衰减。",
+      "limit": 1,
+      "perBlock": 1,
+      "aliases": [
+        "Adam optimizer"
+      ]
+    },
+    {
+      "term": "beam search",
+      "kind": "method",
+      "summary": "解码时每一步保留得分最高的 $k$ 个候选序列（束宽），本文取 $k=4$、长度惩罚 $\\alpha=0.6$，用近似搜索代替穷举。",
+      "limit": 1,
+      "perBlock": 1
+    },
+    {
+      "term": "dropout",
+      "kind": "method",
+      "summary": "训练时随机把部分激活置零的正则化方法。Transformer 对子层输出、嵌入与位置编码之和施加 dropout，base 模型取 $P_{drop}=0.1$。",
+      "limit": 2,
+      "perBlock": 1
+    },
+    {
+      "term": "word-piece",
+      "kind": "concept",
+      "summary": "把单词进一步切分为常见子词单元的文本表示方法 [31]，能缓解未登录词问题；本文英-法任务使用 32000 个 word-piece 的词表。",
+      "limit": 2,
+      "perBlock": 1,
+      "aliases": [
+        "word-piece",
+        "wordpieces"
+      ]
+    },
+    {
+      "term": "byte-pair encoding",
+      "kind": "concept",
+      "summary": "BPE，从字符出发反复合并高频相邻片段，得到子词词表；本文英-德任务使用约 37000 个共享源-目标 token 的 BPE 词表。",
+      "limit": 1,
+      "perBlock": 1,
+      "aliases": [
+        "byte-pair encoding"
+      ]
+    },
+    {
+      "term": "intra-attention",
+      "kind": "concept",
+      "summary": "self-attention 的别名，强调注意力发生在同一个序列内部的不同位置之间，而不是编码器与解码器之间。",
+      "limit": 1,
+      "perBlock": 1,
+      "aliases": [
+        "intra-attention"
+      ]
+    },
+    {
+      "term": "auto-regressive",
+      "kind": "concept",
+      "summary": "自回归：生成第 $t$ 个输出时，把此前已生成的输出作为输入，逐个元素地产生序列。解码器的因果掩码保证了这一性质。",
+      "limit": 1,
+      "perBlock": 1,
+      "aliases": [
+        "auto-regressive"
+      ]
+    },
+    {
+      "term": "tensor2tensor",
+      "kind": "tool",
+      "summary": "Google 开源的序列建模工具库，作者在文末给出实现代码：https://github.com/tensorflow/tensor2tensor。",
+      "limit": 1,
+      "perBlock": 1
+    },
+    {
+      "term": "Figure 1",
+      "kind": "figure",
+      "summary": "Transformer 整体架构：左半是编码器堆（多头自注意力 + 前馈网络，各带残差与 LayerNorm），右半是解码器堆（多一个编码器-解码器注意力，并带因果掩码）。",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@figure:1"
+    },
+    {
+      "term": "Figure 2",
+      "kind": "figure",
+      "summary": "左：缩放点积注意力 $\\mathrm{softmax}(QK^\\top/\\sqrt{d_k})V$；右：多头注意力把 $h$ 个并行的注意力头拼接后再线性投影。",
+      "limit": 3,
+      "perBlock": 1,
+      "refTarget": "@figure:2"
+    },
+    {
+      "term": "Table 1",
+      "kind": "table",
+      "summary": "比较不同层类型的每层复杂度、顺序操作数与最大路径长度：自注意力为 $O(n^2 d)$、$O(1)$、$O(1)$；循环层为 $O(n d^2)$、$O(n)$、$O(n)$。",
+      "limit": 2,
+      "perBlock": 1,
+      "refTarget": "@table:1"
+    },
+    {
+      "term": "Table 2",
+      "kind": "table",
+      "summary": "机器翻译结果对比：Transformer (base) 英德 27.3 / 英法 38.1；Transformer (big) 英德 28.4 / 英法 41.0，并列出 FLOPs 训练成本。",
+      "limit": 2,
+      "perBlock": 1,
+      "refTarget": "@table:2"
+    },
+    {
+      "term": "Table 3",
+      "kind": "table",
+      "summary": "Transformer 架构变体实验：改变头数 (A)、键维度 (B)、模型规模 (C/D)、位置编码 (E) 等，观察开发集 PPL 与 BLEU 变化。",
+      "limit": 3,
+      "perBlock": 1,
+      "refTarget": "@table:3"
+    },
+    {
+      "term": "[12]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:12"
+    },
+    {
+      "term": "[17]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:17"
+    },
+    {
+      "term": "[27]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:27"
+    },
+    {
+      "term": "[31]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:31"
+    },
+    {
+      "term": "[30]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:30"
+    },
+    {
+      "term": "[2]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:2"
+    },
+    {
+      "term": "[10]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:10"
+    },
+    {
+      "term": "[1]",
+      "kind": "citation",
+      "limit": 1,
+      "perBlock": 1,
+      "refTarget": "@ref:1"
+    }
+  ]
+}
